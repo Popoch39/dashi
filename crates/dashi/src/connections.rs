@@ -4,6 +4,8 @@
 //! Everything that asks a Server with the key goes through [`ask_server`], so that a key it no
 //! longer accepts always leads to the same place.
 
+use std::sync::Arc;
+
 use gpui_kit::{App, AppContext as _, Context, Entity, EventEmitter, Global, Task};
 use tokio::sync::oneshot;
 use umami::{Error, ServerUrl};
@@ -11,7 +13,7 @@ use umami::{Error, ServerUrl};
 use crate::{
     environment::Environment,
     preferences::Preferences,
-    services::{keyring_worker::KeyringWorker, runtime_bridge::RuntimeBridge},
+    services::{credential_store::CredentialStore, runtime_bridge::RuntimeBridge, worker::Worker},
 };
 
 /// What happens to the Connection.
@@ -20,15 +22,17 @@ pub enum ConnectionEvent {
     KeyRefused,
     /// The user disconnected.
     Forgotten,
-    /// The user disconnected, but the API key is still in the keyring.
+    /// The user disconnected, but the API key may still be in the keyring.
     KeyNotErased,
 }
 
 /// The Connection remembered across launches. One entity, shared by the whole app: it notifies
-/// when the keyring turns out to be missing, or works again.
+/// when the keyring turns out to be missing, works again, or may still hold a key it should not.
 pub struct Connections {
-    keyring: KeyringWorker,
+    keyring: Worker<Arc<dyn CredentialStore>>,
     is_keyring_available: bool,
+    /// The Server the user left for another, whose API key may still be in the keyring.
+    left_with_key: Option<ServerUrl>,
 }
 
 impl EventEmitter<ConnectionEvent> for Connections {}
@@ -45,7 +49,7 @@ impl Connections {
     /// When the thread of the keyring cannot start.
     pub fn install(cx: &mut App) -> anyhow::Result<()> {
         let credentials = cx.global::<Environment>().credentials.clone();
-        let keyring = KeyringWorker::start(credentials)?;
+        let keyring = Worker::start("keyring", credentials)?;
         let connections = cx.new(|cx| {
             // The last key saved or erased has to be so before the app is gone.
             cx.on_app_quit(|connections: &mut Self, _| {
@@ -58,6 +62,7 @@ impl Connections {
             Self {
                 keyring,
                 is_keyring_available: true,
+                left_with_key: None,
             }
         });
         cx.set_global(GlobalConnections(connections));
@@ -73,12 +78,28 @@ impl Connections {
         self.is_keyring_available
     }
 
+    /// The Server the user left for another, if its API key may still be in the keyring.
+    pub fn left_with_key(&self) -> Option<&ServerUrl> {
+        self.left_with_key.as_ref()
+    }
+
+    /// The user knows about the API key that may still be in the keyring.
+    pub fn acknowledge_key_left(&mut self, cx: &mut Context<Self>) {
+        if self.left_with_key.take().is_some() {
+            cx.notify();
+        }
+    }
+
     /// Remembers the Connection to `server` in place of any other.
     pub fn remember(&mut self, server: &ServerUrl, api_key: &str, cx: &mut Context<Self>) {
         if let Some(previous) = Preferences::server(cx)
             && previous != *server
         {
-            self.erase_key(&previous, cx);
+            self.erase_key(previous, Self::tell_key_left, cx);
+        }
+        if self.left_with_key.as_ref() == Some(server) {
+            // Its key belongs there again.
+            self.acknowledge_key_left(cx);
         }
         Preferences::set_server(Some(server), cx);
         let (account, api_key) = (account(server), api_key.trim().to_owned());
@@ -114,27 +135,38 @@ impl Connections {
     /// Disconnects: erases the API key and forgets the Server.
     pub fn forget(&mut self, cx: &mut Context<Self>) {
         if let Some(server) = Preferences::server(cx) {
-            self.erase_key(&server, cx);
+            self.erase_key(
+                server,
+                |_, _, cx| cx.emit(ConnectionEvent::KeyNotErased),
+                cx,
+            );
         }
+        self.acknowledge_key_left(cx);
         Preferences::set_server(None, cx);
         cx.emit(ConnectionEvent::Forgotten);
     }
 
-    fn erase_key(&self, server: &ServerUrl, cx: &mut Context<Self>) {
-        let account = account(server);
+    fn tell_key_left(&mut self, server: ServerUrl, cx: &mut Context<Self>) {
+        self.left_with_key = Some(server);
+        cx.notify();
+    }
+
+    /// Erases the API key of `server`, or calls `tell` when it may still be there. Even a keyring
+    /// that was missing until now may hold one, from an earlier launch.
+    fn erase_key(
+        &self,
+        server: ServerUrl,
+        tell: fn(&mut Self, ServerUrl, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) {
+        let account = account(&server);
         let erased = self.keyring.run(move |keyring| keyring.delete(&account));
         cx.spawn(async move |connections, cx| {
-            if outcome(erased).await.is_some() {
-                return;
+            if outcome(erased).await.is_none() {
+                connections
+                    .update(cx, |connections, cx| tell(connections, server, cx))
+                    .ok();
             }
-            connections
-                .update(cx, |connections, cx| {
-                    // A keyring that kept nothing has nothing to erase.
-                    if connections.is_keyring_available {
-                        cx.emit(ConnectionEvent::KeyNotErased);
-                    }
-                })
-                .ok();
         })
         .detach();
     }

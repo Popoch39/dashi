@@ -22,6 +22,8 @@ pub struct MemoryKeyring {
 struct State {
     is_missing: bool,
     is_read_only: bool,
+    /// Whether it refuses to erase, and only that.
+    keeps_all: bool,
     /// How long it takes to save, as while the user unlocks it.
     delay: Duration,
 }
@@ -43,6 +45,16 @@ impl MemoryKeyring {
     /// Makes it refuse any change.
     pub fn protect(&self) {
         self.state().is_read_only = true;
+    }
+
+    /// Makes it refuse to erase a key, and only that.
+    pub fn refuse_erasing(&self) {
+        self.state().keeps_all = true;
+    }
+
+    /// Makes it erase keys again.
+    pub fn accept_erasing(&self) {
+        self.state().keeps_all = false;
     }
 
     /// Makes it take `delay` to save.
@@ -111,7 +123,9 @@ impl CredentialStore for MemoryKeyring {
     }
 
     fn delete(&self, server: &str) -> keyring::Result<()> {
-        self.change()?;
+        if self.change()?.keeps_all {
+            return Err(keyring::Error::NotSupportedByStore("no erasing".to_owned()));
+        }
         self.api_keys().remove(server);
         Ok(())
     }

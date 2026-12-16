@@ -83,11 +83,11 @@ impl ConnectionForm {
     }
 
     fn api_key_field(&self, cx: &App) -> TextField {
-        let hint = if Connections::global(cx).read(cx).is_keyring_available() {
-            "Create one in Umami under Settings › API keys."
-        } else {
-            "Your system keyring isn’t available, so Dashi keeps the key only until you close it."
-        };
+        let is_kept = Connections::global(cx).read(cx).is_keyring_available();
+        let how_long = (!is_kept).then_some(
+            "Your system keyring isn’t available, so Dashi keeps the key only until you close it.",
+        );
+        let hints = ["Create one in Umami under Settings › API keys."];
         TextField::new(
             "api-key",
             "API key",
@@ -96,7 +96,7 @@ impl ConnectionForm {
         )
         .invalid(self.is_at_fault(Field::ApiKey))
         .note(self.empty_note(Field::ApiKey, "Enter your API key."))
-        .hint(hint)
+        .hints(hints.into_iter().chain(how_long))
         .readonly(self.is_checking())
     }
 

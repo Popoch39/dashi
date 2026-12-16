@@ -282,6 +282,12 @@ impl Umami {
         }
     }
 
+    /// Waits in real time until it received a request more than `count`.
+    #[track_caller]
+    pub fn wait_for_request_after(&self, count: usize) {
+        self.wait_for_requests("", count + 1);
+    }
+
     /// Waits in real time until it received `count` requests for a path that ends with `ending`.
     /// What it answers them is settled by then, however long it takes to send it.
     #[track_caller]

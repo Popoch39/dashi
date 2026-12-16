@@ -20,7 +20,8 @@ const MINIMUM_WINDOW_SIZE: Size<Pixels> = size(px(400.), px(480.));
 ///
 /// # Errors
 ///
-/// When the network runtime or the thread of the keyring cannot start, or the embedded fonts cannot be read.
+/// When the network runtime or the thread of the keyring or of the preferences cannot start, or
+/// the embedded fonts cannot be read.
 pub fn install(environment: Environment, cx: &mut App) -> anyhow::Result<()> {
     gpui_kit::init(cx);
     cx.set_quit_mode(QuitMode::LastWindowClosed);
@@ -29,7 +30,7 @@ pub fn install(environment: Environment, cx: &mut App) -> anyhow::Result<()> {
     website::bind_keys(cx);
     refresh::bind_keys(cx);
     RuntimeBridge::new()?.install(cx);
-    Preferences::install(cx);
+    Preferences::install(cx)?;
     appearance::install(cx);
     Connections::install(cx)?;
     theme::install(cx)

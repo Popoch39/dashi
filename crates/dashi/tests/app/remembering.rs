@@ -15,7 +15,12 @@ const KEY_NO_LONGER_ACCEPTED: &str =
     "The server no longer accepts your API key. Paste a new one to reconnect.";
 const NOT_LOADED: &str = "Couldn’t load your websites";
 const KEY_NOT_ERASED: &str = "You are disconnected, but Dashi couldn’t erase your API key from the \
-                              system keyring. You can remove it there yourself.";
+                              system keyring. If it is still there, you can remove it yourself.";
+const WHERE_TO_CREATE_A_KEY: &str = "Create one in Umami under Settings › API keys.";
+const MINUTE: Duration = Duration::from_secs(60);
+
+/// What makes the app ask the Server again.
+type Trigger = fn(&mut Dashi);
 
 /// The app on `machine`, connected to an Umami that holds the Website "Blog".
 fn connected_on(machine: Machine, cx: &mut TestAppContext) -> Dashi {
@@ -30,11 +35,43 @@ fn connected(cx: &mut TestAppContext) -> Dashi {
     connected_on(Machine::new(), cx)
 }
 
+/// The Server without its protocol.
+fn host(umami: &Umami) -> String {
+    let url = umami.url();
+    url.strip_prefix("http://").expect("an http URL").to_owned()
+}
+
 /// The title of the dialog that asks to confirm.
 fn confirmation(dashi: &Dashi) -> String {
-    let url = dashi.umami.url();
-    let host = url.strip_prefix("http://").expect("an http URL");
-    format!("Disconnect from {host}?")
+    format!("Disconnect from {}?", host(&dashi.umami))
+}
+
+/// Another Umami, that holds the Website "Other".
+fn other_server() -> Umami {
+    let other = Umami::start();
+    other.add_website("Other", "other.example");
+    other
+}
+
+/// Connects to `other` once the Server of `dashi` no longer accepts its key.
+#[track_caller]
+fn change_server(dashi: &mut Dashi, other: &Umami) {
+    dashi.umami.revoke_key();
+    dashi.click("Blog");
+    dashi.wait_for_text(KEY_NO_LONGER_ACCEPTED);
+    dashi.retype_in("Server URL", &other.url());
+    dashi.type_in("API key", Umami::API_KEY);
+    dashi.click("Connect");
+    dashi.wait_for_text("Other");
+}
+
+/// What tells that the key for `umami` may still be in the keyring.
+fn key_left(umami: &Umami) -> String {
+    let former = host(umami);
+    format!(
+        "Dashi couldn’t erase your API key for {former} from the system keyring. If it is still \
+         there, you can remove it yourself."
+    )
 }
 
 /// Asks to disconnect, up to the confirmation.
@@ -130,6 +167,15 @@ fn without_a_keyring_the_next_launch_asks_for_the_key_only(cx: &mut TestAppConte
 
     assert_asks_for_the_key_only(&mut dashi);
     dashi.wait_for_text(KEY_NOT_KEPT);
+}
+
+#[gpui_kit::test]
+fn without_a_keyring_the_form_still_says_where_to_create_a_key(cx: &mut TestAppContext) {
+    let mut dashi = connected_on(Machine::without_keyring(), cx).relaunch();
+
+    dashi.wait_for_text(KEY_KEPT_UNTIL_CLOSED);
+
+    assert!(dashi.shows(WHERE_TO_CREATE_A_KEY));
 }
 
 #[gpui_kit::test]
@@ -243,6 +289,63 @@ fn a_key_that_cannot_be_erased_is_told(cx: &mut TestAppContext) {
     dashi.wait_for_text(KEY_NOT_ERASED);
 }
 
+/// The keyring may hold the key of an earlier launch.
+#[gpui_kit::test]
+fn a_key_that_a_missing_keyring_may_hold_is_told(cx: &mut TestAppContext) {
+    let mut dashi = connected(cx);
+    dashi.machine.keyring.remove();
+
+    ask_to_disconnect(&mut dashi);
+    dashi.click("Disconnect");
+    dashi.wait_for_text(KEY_NOT_ERASED);
+
+    // The same when the app already knew that the keyring was missing.
+    let mut dashi = connected_on(Machine::without_keyring(), cx);
+    dashi.wait_for_text(KEY_NOT_KEPT);
+    ask_to_disconnect(&mut dashi);
+    dashi.click("Disconnect");
+    dashi.wait_for_text(KEY_NOT_ERASED);
+}
+
+#[gpui_kit::test]
+fn changing_servers_tells_a_key_that_cannot_be_erased(cx: &mut TestAppContext) {
+    let mut dashi = connected(cx);
+    let notice = key_left(&dashi.umami);
+    dashi.machine.keyring.refuse_erasing();
+    let other = other_server();
+
+    change_server(&mut dashi, &other);
+
+    dashi.wait_for_text(&notice);
+    assert!(!dashi.shows(KEY_NOT_KEPT));
+    dashi.click("Dismiss");
+    assert!(!dashi.shows(&notice));
+    assert!(dashi.shows("Other"));
+}
+
+#[gpui_kit::test]
+fn a_key_left_is_no_trouble_once_back_to_its_server(cx: &mut TestAppContext) {
+    let mut dashi = connected(cx);
+    dashi.machine.keyring.refuse_erasing();
+    let other = other_server();
+    change_server(&mut dashi, &other);
+    dashi.wait_for_text(&key_left(&dashi.umami));
+    dashi.machine.keyring.accept_erasing();
+
+    other.revoke_key();
+    dashi.umami.recover();
+    dashi.click("Other");
+    dashi.wait_for_text(KEY_NO_LONGER_ACCEPTED);
+    let url = dashi.umami.url();
+    dashi.retype_in("Server URL", &url);
+    dashi.type_in("API key", Umami::API_KEY);
+    dashi.click("Connect");
+
+    dashi.wait_for_text("Blog");
+    let notice = key_left(&dashi.umami);
+    assert!(!dashi.shows(&notice));
+}
+
 #[gpui_kit::test]
 fn a_key_refused_at_launch_leads_to_the_form(cx: &mut TestAppContext) {
     let dashi = connected(cx);
@@ -304,16 +407,9 @@ fn figures_refused_to_a_key_that_still_works_leave_home_in_place(cx: &mut TestAp
 #[gpui_kit::test]
 fn connecting_to_another_server_replaces_the_connection(cx: &mut TestAppContext) {
     let mut dashi = connected(cx);
-    dashi.umami.revoke_key();
-    dashi.click("Blog");
-    dashi.wait_for_text(KEY_NO_LONGER_ACCEPTED);
-    let other = Umami::start();
-    other.add_website("Other", "other.example");
+    let other = other_server();
 
-    dashi.retype_in("Server URL", &other.url());
-    dashi.type_in("API key", Umami::API_KEY);
-    dashi.click("Connect");
-    dashi.wait_for_text("Other");
+    change_server(&mut dashi, &other);
 
     let mut dashi = dashi.relaunch();
     dashi.wait_for_text("Other");
@@ -338,6 +434,63 @@ fn a_server_down_at_launch_keeps_the_connection(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_server_down_at_launch_is_asked_again_without_the_user(cx: &mut TestAppContext) {
+    let triggers: [(&str, Trigger); 4] = [
+        ("after a minute", |dashi| dashi.advance(MINUTE)),
+        ("on return", |dashi| {
+            dashi.deactivate();
+            dashi.activate();
+        }),
+        ("with F5", |dashi| dashi.press("f5")),
+        ("with Ctrl+R", |dashi| dashi.press("secondary-r")),
+    ];
+    for (name, trigger) in triggers {
+        let dashi = connected(cx);
+        dashi.umami.break_down(503);
+        let mut dashi = dashi.relaunch();
+        dashi.wait_for_text(NOT_LOADED);
+        let before = dashi.umami.requested_paths().len();
+        dashi.umami.slow_down(Duration::from_millis(200));
+        dashi.umami.recover();
+
+        trigger(&mut dashi);
+
+        dashi.umami.wait_for_request_after(before);
+        assert!(dashi.shows(NOT_LOADED), "it does not flicker {name}");
+        dashi.wait_for_text("Blog");
+    }
+}
+
+#[gpui_kit::test]
+fn a_server_down_at_launch_is_left_alone_while_the_window_is_inactive(cx: &mut TestAppContext) {
+    let dashi = connected(cx);
+    dashi.umami.break_down(503);
+    let mut dashi = dashi.relaunch();
+    dashi.wait_for_text(NOT_LOADED);
+    let before = dashi.umami.requested_paths().len();
+
+    dashi.deactivate();
+    dashi.advance(10 * MINUTE);
+    dashi.linger(Duration::from_millis(50));
+
+    assert_eq!(dashi.umami.requested_paths().len(), before);
+}
+
+#[gpui_kit::test]
+fn a_server_that_moved_before_the_launch_says_where_to(cx: &mut TestAppContext) {
+    let dashi = connected(cx);
+    let elsewhere = other_server();
+    dashi.umami.redirect_to(elsewhere.url());
+
+    let mut dashi = dashi.relaunch();
+
+    dashi.wait_for_text(NOT_LOADED);
+    let reason = format!("The server’s address redirects to {}.", elsewhere.url());
+    assert!(dashi.shows(&reason));
+    assert_eq!(elsewhere.requested_paths(), Vec::<String>::new());
+}
+
+#[gpui_kit::test]
 fn the_connection_can_be_changed_when_its_server_is_down(cx: &mut TestAppContext) {
     let dashi = connected(cx);
     dashi.umami.break_down(503);
@@ -348,6 +501,37 @@ fn the_connection_can_be_changed_when_its_server_is_down(cx: &mut TestAppContext
 
     assert!(!dashi.shows(KEY_NO_LONGER_ACCEPTED));
     assert_asks_for_the_key_only(&mut dashi);
+}
+
+/// Another Dashi that runs at the same time writes the same file.
+#[gpui_kit::test]
+fn a_change_keeps_what_another_dashi_changed_meanwhile(cx: &mut TestAppContext) {
+    let mut dashi = connected(cx);
+    let url = dashi.umami.url();
+    let write = |dashi: &Dashi, preferences: String| {
+        fs::write(dashi.machine.preferences_file(), preferences).expect("the folder is writable");
+    };
+    write(
+        &dashi,
+        format!(r#"{{"connections": [{{"server_url": "{url}"}}], "theme": "dark"}}"#),
+    );
+
+    ask_to_disconnect(&mut dashi);
+    dashi.click("Disconnect");
+
+    let mut dashi = dashi.relaunch();
+    assert!(dashi.shows(FORM));
+    assert!(dashi.is_dark(), "the theme the other one saved");
+
+    dashi.connect();
+    dashi.wait_for_text("Blog");
+    write(&dashi, r#"{"connections": [], "theme": "dark"}"#.to_owned());
+    dashi.click("More");
+    dashi.click("Light");
+
+    let mut dashi = dashi.relaunch();
+    assert!(!dashi.is_dark());
+    assert!(dashi.shows(FORM), "the other one disconnected");
 }
 
 #[gpui_kit::test]

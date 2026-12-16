@@ -2,5 +2,5 @@
 
 pub(crate) mod atomic_file;
 pub mod credential_store;
-pub(crate) mod keyring_worker;
 pub(crate) mod runtime_bridge;
+pub(crate) mod worker;

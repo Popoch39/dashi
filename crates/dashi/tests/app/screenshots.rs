@@ -410,3 +410,25 @@ fn without_keyring() {
     studio.resize(400., 800.);
     studio.shoot("home-without-keyring-narrow");
 }
+
+/// Home once the user left a Server whose key stays in the keyring.
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn key_left() {
+    let umami = Umami::start();
+    add_websites(&umami);
+    // The same Server under another name, which makes it another one for Dashi.
+    let former = umami.url().replace("127.0.0.1", "localhost");
+    let machine = Machine::remembering(&former, "umami_NoLongerAccepted");
+    machine.keyring.refuse_erasing();
+    let mut studio = Studio::open_on(machine, umami);
+    studio.wait_for("Connect");
+    studio.tab_to("Server URL");
+    studio.press("secondary-a");
+    studio.connect();
+    studio.wait_for("Dismiss");
+    studio.wait_for("Figures unavailable");
+    studio.shoot("home-key-left");
+    studio.resize(400., 800.);
+    studio.shoot("home-key-left-narrow");
+}

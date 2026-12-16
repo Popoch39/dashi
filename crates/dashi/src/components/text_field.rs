@@ -25,7 +25,7 @@ use crate::theme::{
 };
 
 const HEIGHT: f32 = 40.;
-/// Between the label, the field and the hint.
+/// Between the label, the field and the hints.
 const GAP: f32 = 6.;
 /// The glow around a field that takes typing: this wide, this strong.
 const GLOW_WIDTH: f32 = 3.;
@@ -46,7 +46,7 @@ pub struct TextField {
     label: SharedString,
     state: Entity<InputState>,
     content_type: InputContentType,
-    hint: Option<SharedString>,
+    hints: Vec<SharedString>,
     note: Option<Note>,
     invalid: bool,
     readonly: bool,
@@ -65,20 +65,20 @@ impl TextField {
             label: label.into(),
             state: state.clone(),
             content_type,
-            hint: None,
+            hints: Vec::new(),
             note: None,
             invalid: false,
             readonly: false,
         }
     }
 
-    /// A line of help under the field.
-    pub fn hint(mut self, hint: impl Into<SharedString>) -> Self {
-        self.hint = Some(hint.into());
+    /// Lines of help under the field.
+    pub fn hints(mut self, hints: impl IntoIterator<Item = &'static str>) -> Self {
+        self.hints = hints.into_iter().map(SharedString::from).collect();
         self
     }
 
-    /// A line right under the field, above its hint, for as long as there is something to say.
+    /// A line right under the field, above its hints, for as long as there is something to say.
     pub fn note(mut self, note: Option<Note>) -> Self {
         self.note = note;
         self
@@ -177,14 +177,12 @@ impl RenderOnce for TextField {
                     .text_color(rgb(palette.text_secondary)),
             )
             .child(v_flex().w_full().child(frame).children(note))
-            .when_some(self.hint, |field, hint| {
-                field.child(
-                    Label::new(hint)
-                        .id((self.id, "hint"))
-                        .small_text()
-                        .text_color(rgb(palette.text_muted)),
-                )
-            })
+            .children(self.hints.into_iter().enumerate().map(|(number, hint)| {
+                Label::new(hint)
+                    .id((self.id.clone(), format!("hint-{number}")))
+                    .small_text()
+                    .text_color(rgb(palette.text_muted))
+            }))
     }
 }
 

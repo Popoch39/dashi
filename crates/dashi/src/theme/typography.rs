@@ -1,7 +1,7 @@
 //! The type of the Spatial design: Inter for text, the default of the window, and Space Grotesk
 //! for titles and numbers.
 
-use gpui_kit::{FontWeight, Styled, px, relative};
+use gpui_kit::{FontWeight, Pixels, SharedString, Styled, Window, px, relative};
 
 use super::fonts::DISPLAY_FAMILY;
 
@@ -9,6 +9,7 @@ use super::fonts::DISPLAY_FAMILY;
 pub const TEXT_SIZE: f32 = 13.;
 /// Labels, hints and secondary lines, in pixels.
 const SMALL_TEXT_SIZE: f32 = 12.;
+const SMALL_LINE_HEIGHT: f32 = 1.4;
 /// The axes of a chart, in pixels.
 const AXIS_TEXT_SIZE: f32 = 11.;
 
@@ -30,7 +31,7 @@ pub trait Typography: Styled + Sized {
     /// A label, a hint or a secondary line.
     fn small_text(self) -> Self {
         self.text_size(px(SMALL_TEXT_SIZE))
-            .line_height(relative(1.4))
+            .line_height(relative(SMALL_LINE_HEIGHT))
     }
 
     /// A value or a date along the axis of a chart, 16 pixels high.
@@ -40,3 +41,19 @@ pub trait Typography: Styled + Sized {
 }
 
 impl<E: Styled> Typography for E {}
+
+/// How high `text` is as a [`small_text`](Typography::small_text) wrapped to `width`, for a
+/// cached view, whose size its content does not give. Call it while the view around it renders.
+pub fn small_text_height(text: &SharedString, width: Pixels, window: &Window) -> Pixels {
+    let run = window.text_style().to_run(text.len());
+    let lines = window
+        .text_system()
+        .shape_text(text.clone(), px(SMALL_TEXT_SIZE), &[run], Some(width), None)
+        .map_or(1, |lines| {
+            lines
+                .iter()
+                .map(|line| line.wrap_boundaries().len() + 1)
+                .sum()
+        });
+    px((lines as f32 * SMALL_TEXT_SIZE * SMALL_LINE_HEIGHT).ceil())
+}

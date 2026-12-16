@@ -9,7 +9,10 @@ use gpui_kit::{
     px, rgb,
 };
 
-use super::{keyring_notice::KeyringNotice, menu::HomeMenu};
+use super::{
+    keyring_notice::{KeyringNotice, Subject},
+    menu::HomeMenu,
+};
 use crate::{
     refresh::{Refresh, RefreshButton, UpdatedLabel},
     theme::{palette::Palette, typography::Typography as _},
@@ -28,7 +31,7 @@ pub struct Header {
     updated_label: Entity<UpdatedLabel>,
     refresh_button: Entity<RefreshButton>,
     menu: Entity<HomeMenu>,
-    keyring_notice: Entity<KeyringNotice>,
+    keyring_notices: [Entity<KeyringNotice>; Subject::ALL.len()],
 }
 
 impl Header {
@@ -37,7 +40,8 @@ impl Header {
             updated_label: cx.new(|cx| UpdatedLabel::new(refresh, cx)),
             refresh_button: cx.new(|cx| RefreshButton::new(refresh.clone(), cx)),
             menu: cx.new(|_| HomeMenu),
-            keyring_notice: cx.new(KeyringNotice::new),
+            keyring_notices: Subject::ALL
+                .map(|subject| cx.new(|cx| KeyringNotice::new(subject, cx))),
         }
     }
 
@@ -60,7 +64,7 @@ impl Header {
             .when(is_narrow, |header| {
                 header.child(self.updated_label(UpdatedLabel::layout().w_full()))
             })
-            .child(self.keyring_notice.clone())
+            .children(self.keyring_notices.clone())
     }
 
     fn controls(&self, has_updated_label: bool) -> impl IntoElement + use<> {

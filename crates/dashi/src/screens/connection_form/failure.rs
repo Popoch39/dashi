@@ -28,11 +28,11 @@ impl Failure {
         )
     }
 
-    /// The user disconnected, but the key is still on this computer.
+    /// The user disconnected, but the key may still be on this computer.
     pub fn key_not_erased() -> Self {
         Self::new(
             "You are disconnected, but Dashi couldn’t erase your API key from the system keyring. \
-             You can remove it there yourself.",
+             If it is still there, you can remove it yourself.",
             None,
         )
     }
