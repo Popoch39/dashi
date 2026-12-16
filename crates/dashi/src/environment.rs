@@ -2,7 +2,7 @@
 
 use std::{env, path::PathBuf, sync::Arc};
 
-use gpui_kit::{App, Global};
+use gpui_kit::{App, Global, Window, WindowAppearance};
 use jiff::ZonedDateTime;
 
 use crate::services::credential_store::{CredentialStore, SystemKeyring};
@@ -22,6 +22,8 @@ pub struct Environment {
     pub credentials: Arc<dyn CredentialStore>,
     /// Where the preferences are kept; none when the system names no place for them.
     pub preferences_folder: Option<PathBuf>,
+    /// Whether the system is light or dark, as it tells a window.
+    pub appearance: Arc<dyn Fn(&Window) -> WindowAppearance + Send + Sync>,
 }
 
 impl Global for Environment {}
@@ -32,13 +34,19 @@ impl Environment {
         (cx.global::<Self>().clock)()
     }
 
-    /// The real clock, keyring and preferences folder.
+    /// Whether the system is light or dark, as it tells `window`.
+    pub fn appearance(window: &Window, cx: &App) -> WindowAppearance {
+        (cx.global::<Self>().appearance)(window)
+    }
+
+    /// The real clock, keyring, preferences folder and appearance.
     pub fn system() -> Self {
         Self {
             clock: Arc::new(ZonedDateTime::now),
             credentials: Arc::new(SystemKeyring),
             preferences_folder: configuration_folder()
                 .map(|folder| folder.join(APPLICATION_FOLDER)),
+            appearance: Arc::new(Window::appearance),
         }
     }
 }

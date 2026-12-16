@@ -10,6 +10,7 @@ use gpui_kit::{
 use umami::{Client, ServerUrl, Website};
 
 use crate::{
+    appearance,
     connections::{ConnectionEvent, Connections},
     preferences::Preferences,
     screens::{
@@ -48,6 +49,7 @@ pub struct RootView {
     screen: Screen,
     /// Holds the keyboard focus when nothing in the screen does, so that shortcuts still work.
     focus_handle: FocusHandle,
+    _appearance: Subscription,
     _focus_lost: Subscription,
     _connection_events: Subscription,
 }
@@ -56,6 +58,7 @@ impl RootView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let connections = Connections::global(cx);
         Self {
+            _appearance: appearance::follow(window, cx),
             screen: Self::first_screen(window, cx),
             focus_handle: cx.focus_handle(),
             // A control can go away while it has the focus, such as the button of a failure.

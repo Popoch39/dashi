@@ -8,4 +8,4 @@ pub mod motion;
 pub mod palette;
 pub mod typography;
 
-pub use kit_theme::install;
+pub use kit_theme::{install, set_mode};

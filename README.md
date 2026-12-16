@@ -18,7 +18,7 @@ itself, and Docker for the local Umami.
 | `make umami-stop` | Stops it and deletes its data. |
 | `make run` | Starts Dashi. |
 | `make check` | Checks the format, the types, the lints and the tests: `make fmt`, `make typecheck`, `make lint` and `make test`. |
-| `make screenshots` | Draws every screen to `target/screenshots`, without opening a window. Needs a GPU. |
+| `make screenshots` | Draws every screen, in the light and the dark theme, to `target/screenshots`, without opening a window. Needs a GPU. |
 
 The code is a Cargo workspace:
 

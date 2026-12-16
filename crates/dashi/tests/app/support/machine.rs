@@ -1,9 +1,16 @@
 //! The machine the app believes it runs on.
 
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use dashi::environment::Environment;
-use gpui_kit::BackgroundExecutor;
+use gpui_kit::{BackgroundExecutor, WindowAppearance};
 use jiff::ZonedDateTime;
 
 use super::{folder::TestFolder, keyring::MemoryKeyring};
@@ -15,6 +22,8 @@ const START: &str = "2026-12-16T16:17:00+01:00[Europe/Paris]";
 pub struct Machine {
     start: ZonedDateTime,
     preferences: TestFolder,
+    /// Whether its desktop is dark, rather than light.
+    is_dark: Arc<AtomicBool>,
     pub keyring: Arc<MemoryKeyring>,
 }
 
@@ -29,6 +38,7 @@ impl Machine {
         Self {
             start: start.parse().expect("a valid date"),
             preferences: TestFolder::new(),
+            is_dark: Arc::default(),
             keyring: Arc::new(MemoryKeyring::new()),
         }
     }
@@ -47,6 +57,12 @@ impl Machine {
         fs::write(machine.preferences_file(), preferences).expect("the folder is writable");
         machine.keyring.insert(server, api_key);
         machine
+    }
+
+    /// Turns its desktop dark, or light. The app only hears of it through its window: see
+    /// [`Dashi::turn_system_dark`](super::Dashi::turn_system_dark).
+    pub fn turn_dark(&self, is_dark: bool) {
+        self.is_dark.store(is_dark, Ordering::Relaxed);
     }
 
     /// The file of the preferences.
@@ -70,10 +86,18 @@ impl Machine {
     pub fn environment(&self, executor: BackgroundExecutor) -> Environment {
         let start = self.start.clone();
         let origin = executor.now();
+        let is_dark = self.is_dark.clone();
         Environment {
             clock: Arc::new(move || &start + (executor.now() - origin)),
             credentials: self.keyring.clone(),
             preferences_folder: Some(self.preferences.path().to_owned()),
+            appearance: Arc::new(move |_| {
+                if is_dark.load(Ordering::Relaxed) {
+                    WindowAppearance::Dark
+                } else {
+                    WindowAppearance::Light
+                }
+            }),
         }
     }
 }

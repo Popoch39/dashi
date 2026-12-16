@@ -1,6 +1,10 @@
-//! The colours of the Spatial design, by role. No other module names a colour.
+//! The colours of the Spatial design, by role, in a light and a dark palette. No other module
+//! names a colour.
 
-use gpui_kit::App;
+use gpui_kit::{
+    App,
+    component::{Theme, ThemeMode},
+};
 
 /// The colours of one theme, by role, as `0xRRGGBB`: read one with `rgb(palette.surface)`.
 pub struct Palette {
@@ -32,7 +36,7 @@ pub struct Palette {
     pub accent: u32,
     pub accent_hover: u32,
     pub on_accent: u32,
-    /// The accent, darkened to stand out on every ground.
+    /// The accent, dark enough to stand out on every ground of the light palette.
     pub focus_ring: u32,
 
     /// A change for the better.
@@ -59,6 +63,13 @@ pub struct Palette {
 
     pub segment_track: u32,
     pub segment_selected: u32,
+
+    pub shadow: u32,
+    /// How much darker shadows are than in the design, which is light: they hardly show on a dark
+    /// ground.
+    pub shadow_strength: f32,
+    /// What dims the window under a dialog, with its opacity: `0xRRGGBBAA`.
+    pub overlay: u32,
 }
 
 static LIGHT: Palette = Palette {
@@ -104,12 +115,75 @@ static LIGHT: Palette = Palette {
 
     segment_track: 0xE9EBEE,
     segment_selected: 0xFFFFFF,
+
+    shadow: 0x0E0F12,
+    shadow_strength: 1.,
+    overlay: 0x0000000D,
+};
+
+/// The ink of the light palette turned into the ground. Depth comes from lighter surfaces and from
+/// borders more than from shadows.
+static DARK: Palette = Palette {
+    window: 0x0E0F12,
+    surface: 0x1B1D22,
+    well: 0x15171B,
+    hover: 0x25282E,
+    border: 0x2E3138,
+    border_soft: 0x262930,
+    border_strong: 0x4C515C,
+
+    text: 0xF2F3F5,
+    text_strong: 0xDCDFE4,
+    text_secondary: 0xC9CDD4,
+    text_muted: 0xA9AEB8,
+    placeholder: 0x9AA0A8,
+
+    primary: 0xF2F3F5,
+    primary_hover: 0xD5D8DE,
+    on_primary: 0x0E0F12,
+    accent: 0xFF5A1F,
+    accent_hover: 0xFF7240,
+    on_accent: 0x0E0F12,
+    focus_ring: 0xFF5A1F,
+
+    good: 0x7FD69A,
+    good_tint: 0x17301F,
+    bad: 0xFF9B93,
+    bad_tint: 0x3B1B19,
+    neutral: 0xC9CDD4,
+    neutral_tint: 0x2A2D33,
+    warning: 0xFFB08A,
+    warning_tint: 0x3B2217,
+    error: 0xFF9B93,
+    error_tint: 0x3B1B19,
+
+    skeleton: 0x2E3138,
+
+    chart_visitors: 0x6C87F5,
+    chart_views: 0xF0561F,
+    chart_grid: 0x262930,
+    chart_axis: 0x2E3138,
+
+    segment_track: 0x1B1D22,
+    segment_selected: 0x2E3138,
+
+    shadow: 0x000000,
+    shadow_strength: 2.,
+    overlay: 0x00000099,
 };
 
 impl Palette {
-    /// The palette in force. Only the light one exists so far, but every colour is read through
-    /// here at render time, so that a second one changes no caller.
-    pub fn of(_: &App) -> &'static Self {
-        &LIGHT
+    /// The palette in force. Read it at render time: the theme can change at any time, and redraws
+    /// every view, cached or not. The mode of the gpui-kit theme is what tells which one, so that
+    /// its components and the rest of the app never differ.
+    pub fn of(cx: &App) -> &'static Self {
+        Self::of_mode(Theme::global(cx).mode)
+    }
+
+    pub(super) fn of_mode(mode: ThemeMode) -> &'static Self {
+        match mode {
+            ThemeMode::Light => &LIGHT,
+            ThemeMode::Dark => &DARK,
+        }
     }
 }

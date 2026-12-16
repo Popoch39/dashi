@@ -8,6 +8,7 @@ pub mod environment;
 pub mod services;
 pub mod theme;
 
+mod appearance;
 mod components;
 mod connections;
 mod format;

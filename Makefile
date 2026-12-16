@@ -30,6 +30,6 @@ umami:
 umami-stop:
 	$(UMAMI) --profile seed down --volumes
 
-## Draws every screen to target/screenshots, without opening a window. Needs a GPU.
+## Draws every screen in both themes to target/screenshots, without opening a window. Needs a GPU.
 screenshots:
 	SCREENSHOTS=$(CURDIR)/target/screenshots cargo test --locked $(CARGO_JOBS) -p dashi --test app -- --ignored screenshots
