@@ -48,6 +48,10 @@ impl Website {
         &self.name
     }
 
+    pub fn rename(&mut self, name: &str) {
+        self.name = name.to_owned();
+    }
+
     fn json(&self) -> Value {
         let user = self
             .team

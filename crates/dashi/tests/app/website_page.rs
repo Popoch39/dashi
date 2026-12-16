@@ -121,7 +121,8 @@ fn going_back_finds_the_card_again_in_a_window_resized_meanwhile(cx: &mut TestAp
         }
         dashi.connect();
         dashi.wait_for_text("Website 10");
-        // The menu comes before the cards.
+        // The refresh and the menu come before the cards.
+        dashi.press("tab");
         dashi.press("tab");
         for _ in 10..=40 {
             dashi.press("tab");

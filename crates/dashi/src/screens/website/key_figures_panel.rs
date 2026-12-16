@@ -15,12 +15,14 @@ use super::{
     failure::Failure,
     figure::Figure,
     figure_cell::{self, figure_cell, loading_cell},
+    panel_state::PanelState,
     period_choice::PeriodChoice,
 };
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel},
     connections::ask_server,
     environment::Environment,
+    refresh::{Part, Refresh, RefreshRequested},
     theme::{
         motion::{pulse, successive},
         palette::Palette,
@@ -39,36 +41,42 @@ const ROW_GAP: f32 = 20.;
 const CAPTION_GAP: f32 = 14.;
 const CAPTION_HEIGHT: f32 = 17.;
 
-enum State {
-    Loading,
-    Loaded(PeriodChoice, Box<[Figure; COUNT as usize]>),
-    Failed(Failure),
-}
+/// What the panel is called in the refreshes of the page.
+const PART: Part = "key figures";
+
+type State = PanelState<Box<[Figure; COUNT as usize]>>;
 
 /// A cached view: it redraws when its figures change, and only then.
 pub struct KeyFiguresPanel {
     client: Arc<Client>,
     website_id: String,
     chosen: Entity<PeriodChoice>,
+    refresh: Entity<Refresh>,
     state: State,
     /// The last request. A new one takes its place and cancels it.
     request: Option<Task<()>>,
-    _changes: Subscription,
+    _changes: [Subscription; 2],
 }
 
 impl KeyFiguresPanel {
-    /// The panel of the Website `website_id`, over the Period `chosen` at any time.
+    /// The panel of the Website `website_id`, over the Period `chosen` at any time. It asks again
+    /// with each `refresh`.
     pub fn new(
         client: Arc<Client>,
         website_id: String,
         chosen: Entity<PeriodChoice>,
+        refresh: Entity<Refresh>,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut panel = Self {
             client,
             website_id,
-            _changes: cx.observe(&chosen, |panel, _, cx| panel.load(cx)),
+            _changes: [
+                cx.observe(&chosen, |panel, _, cx| panel.load(cx)),
+                cx.subscribe(&refresh, |panel, _, _: &RefreshRequested, cx| panel.ask(cx)),
+            ],
             chosen,
+            refresh,
             state: State::Loading,
             request: None,
         };
@@ -87,20 +95,36 @@ impl KeyFiguresPanel {
             .h(px(height))
     }
 
-    /// Asks for the figures of the Period chosen, up to now. Those shown stay until the answer.
+    /// Loads what the user just asked to see.
     fn load(&mut self, cx: &mut Context<Self>) {
+        self.state.expect_answer();
+        self.ask(cx);
+        cx.notify();
+    }
+
+    /// Loads again after a failure, with the rest of the page unless it still loads.
+    fn try_again(&mut self, cx: &mut Context<Self>) {
+        if self.refresh.read(cx).is_loading() {
+            self.load(cx);
+            return;
+        }
+        self.state.expect_answer();
+        self.refresh.update(cx, Refresh::request);
+        cx.notify();
+    }
+
+    /// Asks for the figures of the Period chosen, up to now.
+    fn ask(&mut self, cx: &mut Context<Self>) {
         let (client, website_id) = (self.client.clone(), self.website_id.clone());
         let choice = *self.chosen.read(cx);
         let period = choice.ending(&Environment::now(cx));
-        if !matches!(self.state, State::Loaded(..)) {
-            self.state = State::Loading;
-        }
+        self.refresh
+            .update(cx, |refresh, cx| refresh.begin(PART, cx));
         self.request = Some(ask_server(
             async move { client.key_figures(&website_id, &period).await },
             move |panel: &mut Self, answer, cx| panel.receive(answer, choice, cx),
             cx,
         ));
-        cx.notify();
     }
 
     fn receive(
@@ -109,16 +133,16 @@ impl KeyFiguresPanel {
         choice: PeriodChoice,
         cx: &mut Context<Self>,
     ) {
-        self.state = match answer {
-            Ok(figures) => State::Loaded(choice, Box::new(Figure::all(&figures))),
-            Err(error) => State::Failed(Failure::new("Couldn’t load the key figures", &error)),
-        };
-        cx.notify();
+        let figures = answer.map(|figures| Box::new(Figure::all(&figures)));
+        let failure = "Couldn’t load the key figures";
+        let outcome = self.state.receive(figures, choice, failure, cx);
+        self.refresh
+            .update(cx, |refresh, cx| refresh.settle(PART, outcome, cx));
     }
 
     fn failed(failure: &Failure, cx: &mut Context<Self>) -> AnyElement {
-        let ask_again = cx.listener(|panel, _, _, cx| panel.load(cx));
-        failure.message(ask_again, cx).into_any_element()
+        let try_again = cx.listener(|panel, _, _, cx| panel.try_again(cx));
+        failure.message(try_again, cx).into_any_element()
     }
 }
 

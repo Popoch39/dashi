@@ -55,6 +55,8 @@ struct State {
     /// The sub-path it lives under, such as `/analytics`.
     base_path: String,
     websites: Vec<Website>,
+    /// How many Websites were ever added, those deleted since included.
+    websites_added: usize,
     teams: Vec<Team>,
     /// The most rows it puts in a page, whatever is asked.
     page_limit: Option<usize>,
@@ -226,8 +228,9 @@ impl Umami {
 
     fn insert_website(&self, name: &str, domain: Option<&str>, team: Option<TeamId>) {
         let mut state = self.state();
-        let website = Website::new(state.websites.len(), name, domain, team);
+        let website = Website::new(state.websites_added, name, domain, team);
         state.websites.push(website);
+        state.websites_added += 1;
     }
 
     /// Sets what it counted on the Website `name`, over the Period asked for and over the one
@@ -249,6 +252,11 @@ impl Umami {
     /// Sets what it counted each hour on the Website `name`. It leaves the other hours out.
     pub fn set_hourly_traffic(&self, name: &str, traffic: &[HourCount]) {
         self.state().website_mut(name).hourly_traffic = traffic.to_vec();
+    }
+
+    /// Gives the Website `name` another name.
+    pub fn rename_website(&self, name: &str, new_name: &str) {
+        self.state().website_mut(name).rename(new_name);
     }
 
     /// Deletes the Website `name`.

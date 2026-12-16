@@ -4,10 +4,10 @@
 use gpui_kit::{
     App, ClickEvent, Div, ElementId, Hsla, InteractiveElement, Interactivity, IntoElement,
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
-    StyleRefinement, Styled, TestSupportExt as _, Window,
+    StyleRefinement, Styled, TestSupportExt as _, Transformation, Window,
     assets::IconName,
     component::{Icon, Selectable, menu::DropdownMenu, tooltip::Tooltip},
-    div,
+    div, percentage,
     prelude::FluentBuilder as _,
     px, rgb,
 };
@@ -30,6 +30,8 @@ pub struct IconButton {
     label: SharedString,
     icon: IconName,
     size: f32,
+    /// How far the icon is turned, as a share of a turn.
+    turned: f32,
     /// Whether the menu it opens is open.
     is_open: bool,
     on_click: Option<ClickHandler>,
@@ -50,9 +52,16 @@ impl IconButton {
             label: label.into(),
             icon,
             size,
+            turned: 0.,
             is_open: false,
             on_click: None,
         }
+    }
+
+    /// Turns the icon clockwise by `share` of a turn.
+    pub fn turned(mut self, share: f32) -> Self {
+        self.turned = share;
+        self
     }
 
     pub fn on_click(
@@ -130,6 +139,7 @@ impl RenderOnce for IconButton {
             })
             .child(
                 Icon::new(self.icon)
+                    .transform(Transformation::rotate(percentage(self.turned)))
                     .size(px(ICON_SIZE))
                     .text_color(rgb(palette.text_strong)),
             )

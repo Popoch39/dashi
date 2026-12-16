@@ -58,7 +58,7 @@ fn the_period_is_chosen_from_the_keyboard(cx: &mut TestAppContext) {
 
     // One stop of the Tab key: it leaves from there and comes back to the one chosen.
     dashi.press("shift-tab");
-    assert_eq!(dashi.find("Websites").focused(), Some(true));
+    assert_eq!(dashi.find("Refresh").focused(), Some(true));
     dashi.press("tab");
     assert_eq!(dashi.find("24 hours").focused(), Some(true));
 }
@@ -317,8 +317,11 @@ fn the_dates_under_the_chart_do_not_overlap(cx: &mut TestAppContext) {
         dashi.click(period);
         dashi.wait_for_text(dates[5]);
 
-        let is_date =
-            |text: &String| text.contains(':') || text.contains("Nov") || text.contains("Dec");
+        // Beside the time of the last update.
+        let is_date = |text: &String| {
+            !text.starts_with("Updated")
+                && (text.contains(':') || text.contains("Nov") || text.contains("Dec"))
+        };
         let shown: Vec<_> = dashi.texts().into_iter().filter(is_date).collect();
         assert_eq!(shown, dates);
     }

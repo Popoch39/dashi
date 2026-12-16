@@ -28,14 +28,14 @@ impl Render for Home {
         let is_empty = self.cards.is_empty();
         v_flex()
             .size_full()
-            .child(self.header(cx))
+            .child(self.header(window, cx))
             .when(is_empty, |home| home.child(no_website()))
             .when(!is_empty, |home| home.child(self.grid(window)))
     }
 }
 
 impl Home {
-    fn header(&self, cx: &App) -> impl IntoElement + use<> {
+    fn header(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let context = if self.cards.is_empty() {
             self.server.clone()
         } else {
@@ -45,7 +45,7 @@ impl Home {
             .flex_none()
             .pt(px(PAGE_PADDING))
             .px(px(PAGE_PADDING))
-            .child(self.header.draw(context, cx))
+            .child(self.header.draw(context, window, cx))
     }
 
     /// The cards, of which only the rows on screen are drawn. The padding is inside the part that

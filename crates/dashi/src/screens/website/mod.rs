@@ -1,12 +1,13 @@
 //! The page of a Website.
 
+mod back_button;
 pub mod failure;
 mod figure;
 mod figure_cell;
 mod key_figures_panel;
+mod panel_state;
 mod period_choice;
 mod period_switch;
-mod top_bar;
 mod traffic_panel;
 
 use std::sync::Arc;
@@ -20,11 +21,14 @@ use gpui_kit::{
 };
 use umami::{Client, Website};
 
-use crate::theme::{metrics::PAGE_PADDING, palette::Palette, typography::Typography as _};
+use crate::{
+    refresh::{Refresh, RefreshButton, UpdatedLabel},
+    theme::{metrics::PAGE_PADDING, palette::Palette, typography::Typography as _},
+};
+use back_button::BackButton;
 use key_figures_panel::KeyFiguresPanel;
 use period_choice::PeriodChoice;
 use period_switch::PeriodSwitch;
-use top_bar::TopBar;
 use traffic_panel::TrafficPanel;
 
 gpui_kit::actions!(website, [GoBack]);
@@ -34,6 +38,8 @@ pub const KEY_CONTEXT: &str = "WebsitePage";
 
 const SECTION_GAP: f32 = 16.;
 const PANEL_GAP: f32 = 12.;
+/// Between the controls of the bar.
+const BAR_GAP: f32 = 8.;
 const NAME_SIZE: f32 = 28.;
 /// What the title keeps beside the switch of the Period, which goes under it otherwise.
 const TITLE_MINIMUM_WIDTH: f32 = 180.;
@@ -54,25 +60,56 @@ pub fn bind_keys(cx: &mut App) {
 pub struct WebsitePage {
     name: SharedString,
     domain: Option<SharedString>,
-    top_bar: Entity<TopBar>,
+    refresh: Entity<Refresh>,
+    back_button: Entity<BackButton>,
+    updated_label: Entity<UpdatedLabel>,
+    refresh_button: Entity<RefreshButton>,
     period_switch: Entity<PeriodSwitch>,
     key_figures: Entity<KeyFiguresPanel>,
     traffic: Entity<TrafficPanel>,
 }
 
 impl WebsitePage {
-    pub fn new(client: Arc<Client>, website: Website, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        client: Arc<Client>,
+        website: Website,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let chosen = cx.new(|_| PeriodChoice::default());
+        let refresh = Refresh::new(window, cx);
         Self {
             key_figures: cx.new(|cx| {
-                KeyFiguresPanel::new(client.clone(), website.id.clone(), chosen.clone(), cx)
+                let (client, id) = (client.clone(), website.id.clone());
+                KeyFiguresPanel::new(client, id, chosen.clone(), refresh.clone(), cx)
             }),
-            traffic: cx.new(|cx| TrafficPanel::new(client, website.id, chosen.clone(), cx)),
+            traffic: cx.new(|cx| {
+                TrafficPanel::new(client, website.id, chosen.clone(), refresh.clone(), cx)
+            }),
+            updated_label: cx.new(|cx| UpdatedLabel::new(&refresh, cx)),
+            refresh_button: cx.new(|cx| RefreshButton::new(refresh.clone(), cx)),
+            refresh,
             name: website.name.into(),
             domain: website.domain.map(SharedString::from),
-            top_bar: cx.new(|_| TopBar),
+            back_button: cx.new(|_| BackButton),
             period_switch: cx.new(|cx| PeriodSwitch::new(chosen, cx)),
         }
+    }
+
+    /// When the page refreshes.
+    pub fn refresh(&self) -> &Entity<Refresh> {
+        &self.refresh
+    }
+
+    /// The way back to Home, then how fresh the page is.
+    fn bar(&self) -> impl IntoElement + use<> {
+        let updated_label = UpdatedLabel::layout().flex_1().min_w_0();
+        h_flex()
+            .flex_none()
+            .gap(px(BAR_GAP))
+            .child(self.back_button.clone().cached(BackButton::layout()))
+            .child(self.updated_label.clone().cached(updated_label))
+            .child(self.refresh_button.clone().cached(RefreshButton::layout()))
     }
 
     /// The title, with the switch of the Period beside it, or under it in a narrow window.
@@ -114,7 +151,7 @@ impl Render for WebsitePage {
             .overflow_y_scroll()
             .p(px(PAGE_PADDING))
             .gap(px(SECTION_GAP))
-            .child(self.top_bar.clone().cached(TopBar::layout()))
+            .child(self.bar())
             .child(self.header(Palette::of(cx)))
             .child(
                 v_flex()

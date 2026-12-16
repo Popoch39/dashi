@@ -1,44 +1,84 @@
-//! The header of Home: where the Websites come from, the menu, and what has to be known about the
-//! Connection.
+//! The header of Home: where the Websites come from and how fresh they are, the menu, and what has to
+//! be known about the Connection.
 
 use gpui_kit::{
-    App, AppContext as _, Entity, FontWeight, IntoElement, ParentElement as _, SharedString,
-    Styled as _,
+    App, AppContext as _, Entity, FontWeight, IntoElement, ParentElement as _, Pixels,
+    SharedString, StyleRefinement, Styled as _, Window,
     component::{h_flex, label::Label, v_flex},
+    prelude::FluentBuilder as _,
     px, rgb,
 };
 
 use super::{keyring_notice::KeyringNotice, menu::HomeMenu};
-use crate::theme::{palette::Palette, typography::Typography as _};
+use crate::{
+    refresh::{Refresh, RefreshButton, UpdatedLabel},
+    theme::{palette::Palette, typography::Typography as _},
+};
 
 const TITLE_SIZE: f32 = 32.;
 const GAP: f32 = 12.;
+/// Between two controls.
+const CONTROL_GAP: f32 = 8.;
+/// What the longest text of the label of the last update takes.
+const UPDATED_LABEL_WIDTH: f32 = 290.;
+/// Below this width of the window, that label goes under the title.
+const NARROW_WINDOW: Pixels = px(640.);
 
 pub struct Header {
+    updated_label: Entity<UpdatedLabel>,
+    refresh_button: Entity<RefreshButton>,
     menu: Entity<HomeMenu>,
     keyring_notice: Entity<KeyringNotice>,
 }
 
 impl Header {
-    pub fn new(cx: &mut App) -> Self {
+    pub fn new(refresh: &Entity<Refresh>, cx: &mut App) -> Self {
         Self {
+            updated_label: cx.new(|cx| UpdatedLabel::new(refresh, cx)),
+            refresh_button: cx.new(|cx| RefreshButton::new(refresh.clone(), cx)),
             menu: cx.new(|_| HomeMenu),
             keyring_notice: cx.new(KeyringNotice::new),
         }
     }
 
     /// The header, with `context` over its title.
-    pub fn draw(&self, context: SharedString, cx: &App) -> impl IntoElement + use<> {
+    pub fn draw(
+        &self,
+        context: SharedString,
+        window: &Window,
+        cx: &App,
+    ) -> impl IntoElement + use<> {
+        let is_narrow = window.viewport_size().width < NARROW_WINDOW;
         v_flex()
             .flex_none()
             .child(
                 h_flex()
-                    .items_start()
                     .gap(px(GAP))
                     .child(title(context, cx).flex_1().min_w_0())
-                    .child(self.menu.clone().cached(HomeMenu::layout())),
+                    .child(self.controls(!is_narrow)),
             )
+            .when(is_narrow, |header| {
+                header.child(self.updated_label(UpdatedLabel::layout().w_full()))
+            })
             .child(self.keyring_notice.clone())
+    }
+
+    fn controls(&self, has_updated_label: bool) -> impl IntoElement + use<> {
+        let updated_label = UpdatedLabel::layout()
+            .flex_none()
+            .w(px(UPDATED_LABEL_WIDTH));
+        h_flex()
+            .flex_none()
+            .gap(px(CONTROL_GAP))
+            .when(has_updated_label, |controls| {
+                controls.child(self.updated_label(updated_label))
+            })
+            .child(self.refresh_button.clone().cached(RefreshButton::layout()))
+            .child(self.menu.clone().cached(HomeMenu::layout()))
+    }
+
+    fn updated_label(&self, layout: StyleRefinement) -> impl IntoElement + use<> {
+        self.updated_label.clone().cached(layout)
     }
 }
 

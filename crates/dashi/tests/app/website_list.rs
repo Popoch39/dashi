@@ -90,6 +90,13 @@ fn a_website_without_a_domain_shows_its_name_alone(cx: &mut TestAppContext) {
     let header = format!("{server} · last 7 days");
     assert_eq!(
         dashi.texts(),
-        [header.as_str(), "Websites", "Blog", "0", "visitors"]
+        [
+            header.as_str(),
+            "Websites",
+            "Updated 16:17",
+            "Blog",
+            "0",
+            "visitors"
+        ]
     );
 }

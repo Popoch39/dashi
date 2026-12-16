@@ -4,6 +4,7 @@
 
 mod cards;
 mod connecting;
+mod refreshing;
 mod remembering;
 mod screenshots;
 mod support;

@@ -7,7 +7,7 @@ use gpui_kit::{
 
 use crate::{
     components, connections::Connections, environment::Environment, preferences::Preferences,
-    root_view::RootView, screens::website, services::runtime_bridge::RuntimeBridge, theme,
+    refresh, root_view::RootView, screens::website, services::runtime_bridge::RuntimeBridge, theme,
 };
 
 /// Identifies the app to the desktop. The desktop entry of the Linux package bears this name.
@@ -26,6 +26,7 @@ pub fn install(environment: Environment, cx: &mut App) -> anyhow::Result<()> {
     cx.set_global(environment);
     components::bind_keys(cx);
     website::bind_keys(cx);
+    refresh::bind_keys(cx);
     RuntimeBridge::new()?.install(cx);
     Preferences::install(cx);
     Connections::install(cx)?;

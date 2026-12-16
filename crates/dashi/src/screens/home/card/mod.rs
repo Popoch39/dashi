@@ -31,6 +31,8 @@ enum Figures {
 
 /// The figures as they are drawn, since a card is drawn again on every frame of a scroll.
 struct ReadyFigures {
+    /// What they were made from.
+    trend: VisitorTrend,
     visitors: SharedString,
     noun: &'static str,
     curve: Rc<[f32]>,
@@ -96,8 +98,30 @@ impl WebsiteCard {
         &self.website
     }
 
+    /// Follows what became of its Website in Umami, such as a new name.
+    pub fn follow(&mut self, website: Website, cx: &mut Context<Self>) {
+        if self.website != website {
+            self.name = website.name.clone().into();
+            self.domain = website.domain.clone().map(SharedString::from);
+            self.website = website;
+            cx.notify();
+        }
+    }
+
+    pub fn has_figures(&self) -> bool {
+        matches!(self.figures, Figures::Ready(_))
+    }
+
     /// Shows the figures of the Website, or that there are none to show.
     pub fn show_figures(&mut self, trend: Option<&VisitorTrend>, cx: &mut Context<Self>) {
+        let is_shown = match (&self.figures, trend) {
+            (Figures::Ready(shown), Some(trend)) => shown.trend == *trend,
+            (Figures::Unavailable, None) => true,
+            _ => false,
+        };
+        if is_shown {
+            return;
+        }
         let (figures, description) = match trend {
             Some(trend) => {
                 let noun = if trend.visitors == 1 {
@@ -106,11 +130,17 @@ impl WebsiteCard {
                     "visitors"
                 };
                 let count = format::full_number(trend.visitors);
+                // New figures take the place of the former ones as they are, without coming in.
+                let entrance = match &self.figures {
+                    Figures::Ready(former) => former.entrance,
+                    Figures::Loading | Figures::Unavailable => Entrance::of_content(cx),
+                };
                 let figures = ReadyFigures {
                     visitors: format::number(trend.visitors),
                     noun,
                     curve: trend.half_days.iter().map(|count| *count as f32).collect(),
-                    entrance: Entrance::of_content(cx),
+                    entrance,
+                    trend: trend.clone(),
                 };
                 let description = format!("{count} {noun} in the last 7 days");
                 (Figures::Ready(figures), description.into())

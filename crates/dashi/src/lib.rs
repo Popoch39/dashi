@@ -12,5 +12,6 @@ mod components;
 mod connections;
 mod format;
 mod preferences;
+mod refresh;
 mod root_view;
 mod screens;

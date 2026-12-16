@@ -9,6 +9,7 @@ const NO_VALUE: &str = "–";
 const NO_EARLIER_DATA: &str = "No earlier data";
 
 /// One Key figure, ready to be shown.
+#[derive(PartialEq, Eq)]
 pub struct Figure {
     pub label: &'static str,
     pub value: SharedString,
@@ -19,12 +20,14 @@ pub struct Figure {
 }
 
 /// How a Key figure compares to the Previous period.
+#[derive(PartialEq, Eq)]
 pub enum Comparison {
     Change(Change),
     /// Why no change can be given.
     Note(SharedString),
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Change {
     pub direction: Direction,
     pub verdict: Verdict,

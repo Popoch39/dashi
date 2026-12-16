@@ -5,6 +5,7 @@ use umami::Error;
 
 use crate::components::{Button, LoadFailure};
 
+#[derive(PartialEq, Eq)]
 pub struct Failure {
     title: SharedString,
     reason: SharedString,

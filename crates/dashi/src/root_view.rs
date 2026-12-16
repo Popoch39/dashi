@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    App, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Styled as _, Subscription, Window, component::WindowExt as _, div,
     prelude::FluentBuilder as _, rgb,
 };
@@ -12,6 +12,7 @@ use umami::{Client, ServerUrl, Website};
 use crate::{
     connections::{ConnectionEvent, Connections},
     preferences::Preferences,
+    refresh::{Refresh, RefreshNow},
     screens::{
         connection_form::{Connected, ConnectionForm},
         home::{Home, HomeEvent},
@@ -158,6 +159,7 @@ impl RootView {
     fn open_website(&mut self, website: &Website, window: &mut Window, cx: &mut Context<Self>) {
         let Screen::Home {
             client,
+            home,
             website: open,
             ..
         } = &mut self.screen
@@ -167,8 +169,10 @@ impl RootView {
         let client = client.clone();
         *open = Some(OpenWebsite {
             id: website.id.clone(),
-            page: cx.new(|cx| WebsitePage::new(client, website.clone(), cx)),
+            page: cx.new(|cx| WebsitePage::new(client, website.clone(), window, cx)),
         });
+        let refresh = home.read(cx).refresh().clone();
+        refresh.update(cx, |refresh, cx| refresh.set_screen_shown(false, cx));
         self.focus_handle.focus(window, cx);
         cx.notify();
     }
@@ -181,7 +185,27 @@ impl RootView {
             return;
         };
         home.update(cx, |home, cx| home.return_to(&closed.id, window, cx));
+        let refresh = home.read(cx).refresh().clone();
+        refresh.update(cx, |refresh, cx| refresh.set_screen_shown(true, cx));
         cx.notify();
+    }
+
+    fn refresh_now(&mut self, _: &RefreshNow, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(refresh) = self.refresh_of_screen(cx) {
+            refresh.update(cx, Refresh::request);
+        }
+    }
+
+    /// When the screen shown refreshes, if it does.
+    fn refresh_of_screen(&self, cx: &App) -> Option<Entity<Refresh>> {
+        let Screen::Home { home, website, .. } = &self.screen else {
+            return None;
+        };
+        let refresh = match website {
+            Some(OpenWebsite { page, .. }) => page.read(cx).refresh(),
+            None => home.read(cx).refresh(),
+        };
+        Some(refresh.clone())
     }
 
     fn shows_website(&self) -> bool {
@@ -218,6 +242,7 @@ impl Render for RootView {
         div()
             .id("root")
             .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::refresh_now))
             .when(self.shows_website(), |root| {
                 root.key_context(website::KEY_CONTEXT)
                     .on_action(cx.listener(Self::go_back))

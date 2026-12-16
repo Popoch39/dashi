@@ -65,6 +65,41 @@ fn home() {
     studio.shoot("home-narrow");
 }
 
+/// What says how fresh the screen is, once a refresh failed.
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn refresh_failed() {
+    let mut studio = Studio::open();
+    add_websites(&studio.umami);
+    studio.connect();
+    studio.wait_for("Figures unavailable");
+    studio.umami.break_down(500);
+    studio.press("f5");
+    studio.wait_for("Couldn’t refresh · updated 16:17");
+    studio.hover("Refresh");
+    studio.shoot("home-refresh-failed");
+    studio.tab_to("Refresh");
+    for (name, width) in [
+        ("home-refresh-failed-medium", 640.),
+        ("home-refresh-failed-narrow", 400.),
+    ] {
+        studio.resize(width, 800.);
+        studio.shoot(name);
+    }
+    studio.resize(1200., 800.);
+
+    studio.umami.recover();
+    studio.tab_to("Café Lumière");
+    studio.press("enter");
+    studio.wait_for("Updated 16:17");
+    studio.umami.break_down(500);
+    studio.press("f5");
+    studio.wait_for("Couldn’t refresh · updated 16:17");
+    studio.shoot("website-refresh-failed");
+    studio.resize(400., 800.);
+    studio.shoot("website-refresh-failed-narrow");
+}
+
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
 fn home_loading() {

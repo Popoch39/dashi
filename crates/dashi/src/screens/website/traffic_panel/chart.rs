@@ -10,6 +10,7 @@ use crate::format;
 const STEPS: u64 = 4;
 
 /// The traffic of a Website over a Period, ready to be drawn.
+#[derive(PartialEq, Eq)]
 pub struct Chart {
     /// What it shows, for who does not see it.
     pub description: &'static str,
@@ -21,6 +22,7 @@ pub struct Chart {
     step: u64,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Point {
     /// The date in full: `Sunday, December 13`, with the hour if the point lasts one.
     pub title: SharedString,

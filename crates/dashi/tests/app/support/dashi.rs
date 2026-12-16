@@ -68,8 +68,7 @@ impl Dashi {
             machine,
         };
         // Test windows open inactive, whatever their options say.
-        dashi.cx.update(|window, _| window.activate_window());
-        dashi.cx.run_until_parked();
+        dashi.activate();
         dashi
     }
 
@@ -133,6 +132,18 @@ impl Dashi {
     /// Moves the test clock, timers and time of day together.
     pub fn advance(&mut self, duration: Duration) {
         self.cx.executor().advance_clock(duration);
+        self.cx.run_until_parked();
+    }
+
+    /// Leaves the window for another one.
+    pub fn deactivate(&mut self) {
+        self.cx.deactivate_window();
+        self.cx.run_until_parked();
+    }
+
+    /// Comes back to the window.
+    pub fn activate(&mut self) {
+        self.cx.update(|window, _| window.activate_window());
         self.cx.run_until_parked();
     }
 
