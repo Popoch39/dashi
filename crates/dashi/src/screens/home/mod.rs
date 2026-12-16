@@ -5,8 +5,8 @@ mod website_row;
 use std::sync::Arc;
 
 use gpui_kit::{
-    Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     component::{label::Label, v_flex},
     prelude::FluentBuilder as _,
     px, rgb,
@@ -23,18 +23,39 @@ use website_row::WebsiteRow;
 const TITLE_SIZE: f32 = 32.;
 const HEADER_GAP: f32 = 16.;
 
+/// What the user asks for on Home.
+pub enum HomeEvent {
+    OpenWebsite(Website),
+}
+
 pub struct Home {
     /// The Server, as its users know it.
     server: SharedString,
-    websites: Vec<Website>,
+    /// Each with the focus of its row, which outlives the screen.
+    websites: Vec<(Website, FocusHandle)>,
 }
 
+impl EventEmitter<HomeEvent> for Home {}
+
 impl Home {
-    pub fn new(client: &Arc<Client>, websites: Vec<Website>) -> Self {
+    pub fn new(client: &Arc<Client>, websites: Vec<Website>, cx: &mut Context<Self>) -> Self {
         Self {
             server: client.server().host().into(),
-            websites,
+            websites: websites
+                .into_iter()
+                .map(|website| (website, cx.focus_handle()))
+                .collect(),
         }
+    }
+
+    fn row(&self, position: usize, cx: &mut Context<Self>) -> WebsiteRow {
+        let (website, focus_handle) = &self.websites[position];
+        WebsiteRow::new(website, focus_handle)
+            .first(position == 0)
+            .on_open(cx.listener(move |home, _, _, cx| {
+                let (website, _) = &home.websites[position];
+                cx.emit(HomeEvent::OpenWebsite(website.clone()));
+            }))
     }
 
     fn header(&self, palette: &Palette) -> impl IntoElement + use<> {
@@ -53,11 +74,9 @@ impl Home {
 impl Render for Home {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let rows = self
-            .websites
-            .iter()
-            .enumerate()
-            .map(|(position, website)| WebsiteRow::new(website).first(position == 0));
+        let rows: Vec<_> = (0..self.websites.len())
+            .map(|position| self.row(position, cx))
+            .collect();
         v_flex()
             .id("home")
             .size_full()
