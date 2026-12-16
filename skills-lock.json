@@ -1,0 +1,26 @@
+{
+  "skills": {
+    "gpui-kit": {
+      "commit": "c9878f29076e1e040a9c4cc28d4af9eda3cf18b4",
+      "computedHash": "4cd19979ed04b027c61286d497efb1b6ba4ff8e02f11cfe3ee4a713d136c2a13",
+      "skillPath": "skills/gpui-kit/SKILL.md",
+      "source": "longbridge/gpui-kit",
+      "sourceType": "github"
+    },
+    "rust-async-patterns": {
+      "commit": "ec7a90c03fcb6a453bf79e14de611b23d04c1c53",
+      "computedHash": "286b73077a434af5844dd480e5b98026bea5b31fcfafce3c04405a7392331601",
+      "skillPath": "plugins/systems-programming/skills/rust-async-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "rust-best-practices": {
+      "commit": "7bb6475737811c4e20d6cee177d582b091ad44e0",
+      "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "source": "apollographql/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
