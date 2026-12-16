@@ -273,7 +273,8 @@ fn a_key_the_cards_are_refused_leads_to_the_form_whatever_is_open(cx: &mut TestA
     dashi.umami.add_website("Blog", "blog.example");
     dashi.umami.slow_down(Duration::from_millis(500));
     dashi.connect();
-    // The last request for the Websites: its answer is settled, the figures come after.
+    // Asked for together, in any order. Their answers are then settled, and the figures come after.
+    dashi.umami.wait_for_request("/api/websites");
     dashi.umami.wait_for_request("/api/me/teams");
     dashi.umami.revoke_key();
     dashi.wait_for_text("Blog");
