@@ -38,7 +38,8 @@ impl From<Error> for Failure {
                 "Dashi can’t reach this server. Check the URL and your network.",
                 Field::ServerUrl,
             ),
-            Error::NotUmami { .. } | Error::Decode(_) => Self::new(
+            // Connecting asks for no Website in particular: none is unavailable.
+            Error::NotUmami { .. } | Error::Decode(_) | Error::WebsiteUnavailable => Self::new(
                 "This address answers, but not as Umami. Check the URL, including any path after \
                  the domain.",
                 Field::ServerUrl,

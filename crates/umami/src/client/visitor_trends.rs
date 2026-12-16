@@ -1,6 +1,6 @@
 //! The figures of several Websites at once.
 
-use std::{borrow::Cow, collections::HashMap};
+use std::collections::HashMap;
 
 use jiff::tz::Offset;
 use serde::Deserialize;
@@ -30,36 +30,24 @@ impl Client {
         ids: &[String],
         period: &Period,
     ) -> Result<HashMap<String, VisitorTrend>, Error> {
-        let query = [
-            ("ids", ids.join(",")),
-            (
-                "startAt",
-                period.start().timestamp().as_millisecond().to_string(),
-            ),
-            (
-                "endAt",
-                period.end().timestamp().as_millisecond().to_string(),
-            ),
-            ("timezone", time_zone(period).into_owned()),
-        ];
-        let query = query
-            .each_ref()
-            .map(|(name, value)| (*name, value.as_str()));
+        let [start, end, time_zone] = match steady_time_zone(period) {
+            Some(time_zone) => period.query_in(&time_zone),
+            None => period.query(),
+        };
+        let query = [("ids", ids.join(",")), start, end, time_zone];
         let charts: Charts = self.get("/api/websites/charts", &query).await?;
         Ok(charts.data)
     }
 }
 
-/// The time zone to cut the half days of `period` in. v3.4.0 and v3.4.1 find no Visitor in those
-/// that follow a clock change, so a Period with one inside keeps the offset of its start. The
-/// half days after the change are then one hour off, which a small curve does not show.
-fn time_zone(period: &Period) -> Cow<'_, str> {
+/// The time zone to cut the half days of `period` in, when its own does not do. v3.4.0 and v3.4.1
+/// find no Visitor in those that follow a clock change, so a Period with one inside keeps the
+/// offset of its start. The half days after the change are then one hour off, which a small curve
+/// does not show.
+fn steady_time_zone(period: &Period) -> Option<String> {
     let offset = period.start().offset();
     let changes = offset != period.end().offset();
-    match fixed_time_zone(offset).filter(|_| changes) {
-        Some(name) => Cow::Owned(name),
-        None => Cow::Borrowed(period.time_zone()),
-    }
+    fixed_time_zone(offset).filter(|_| changes)
 }
 
 /// The name of the time zone that always has `offset`, which exists for whole hours only. Its sign

@@ -1,5 +1,6 @@
 //! The client: the requests it can make, one area per child module, and what they all share.
 
+mod analytics;
 mod visitor_trends;
 mod websites;
 
@@ -11,7 +12,7 @@ use reqwest::{
     redirect,
 };
 use serde::{
-    Deserialize,
+    Deserialize, Serialize,
     de::{DeserializeOwned, IgnoredAny},
 };
 
@@ -62,7 +63,7 @@ impl Client {
     async fn get<T: DeserializeOwned>(
         &self,
         path: &str,
-        query: &[(&str, &str)],
+        query: &[(&str, impl Serialize)],
     ) -> Result<T, Error> {
         let response = self
             .http

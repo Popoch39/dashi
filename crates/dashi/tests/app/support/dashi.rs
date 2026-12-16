@@ -7,7 +7,7 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent, Size, TestAppContext,
+    AnyWindowHandle, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
@@ -30,10 +30,10 @@ impl Dashi {
         Self::open_on(Machine::new(), cx)
     }
 
-    /// The same, at another time than the usual one of the tests, such as
+    /// The same at `time`, a date with its time zone, such as
     /// `2026-12-16T16:17:00+01:00[Europe/Paris]`.
-    pub fn open_at(start: &str, cx: &mut TestAppContext) -> Self {
-        Self::open_on(Machine::starting_at(start), cx)
+    pub fn open_at(time: &str, cx: &mut TestAppContext) -> Self {
+        Self::open_on(Machine::starting_at(time), cx)
     }
 
     fn open_on(machine: Machine, cx: &mut TestAppContext) -> Self {
@@ -100,11 +100,12 @@ impl Dashi {
 
     /// Makes the window tall enough to show a long list whole.
     pub fn make_room(&mut self) {
-        self.resize(size(px(1200.), px(10_000.)));
+        self.resize(1200., 10_000.);
     }
 
-    pub fn resize(&mut self, size: Size<Pixels>) {
-        self.cx.simulate_resize(size);
+    /// Gives the window a size, in logical pixels.
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.cx.simulate_resize(size(px(width), px(height)));
         self.cx.run_until_parked();
     }
 

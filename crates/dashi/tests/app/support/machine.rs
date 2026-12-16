@@ -13,9 +13,9 @@ const START: &str = "2026-12-16T16:17:00+01:00[Europe/Paris]";
 
 /// What the app is given instead of the real machine.
 pub struct Machine {
+    start: ZonedDateTime,
     preferences: TestFolder,
     keyring: Arc<MemoryKeyring>,
-    start: ZonedDateTime,
 }
 
 impl Machine {
@@ -24,7 +24,7 @@ impl Machine {
         Self::starting_at(START)
     }
 
-    /// The same, with its clock at `start`, such as `2026-12-16T16:17:00+01:00[Europe/Paris]`.
+    /// One where the test starts at `start`, a date with its time zone.
     pub fn starting_at(start: &str) -> Self {
         Self {
             start: start.parse().expect("a valid date"),

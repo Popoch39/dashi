@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{
     Animation, AnimationElement, AnimationExt as _, App, ElementId, IntoElement, Styled, Window,
     base::{Easing, Interpolate, Transition, TransitionId, transition},
-    px,
+    ease_in_out, px,
 };
 
 /// The curve of every change, CSS `cubic-bezier(.2, .8, .2, 1)`: a quick start that settles
@@ -25,6 +25,13 @@ pub const CONTROL: Duration = Duration::from_millis(160);
 const ENTRANCE: Duration = Duration::from_millis(200);
 /// The slowest change: a part of a screen that comes in, and gpui-kit's larger motions.
 pub const SLOW: Duration = Duration::from_millis(260);
+
+/// One breath of what stands for something that loads.
+const PULSE: Duration = Duration::from_millis(1400);
+/// 30 a second: the opacity moves too little for anyone to see more.
+const PULSE_STEPS: usize = 42;
+/// How much of its opacity it loses half-way.
+const PULSE_DEPTH: f32 = 0.4;
 
 /// How far below its place something starts as it rises in, in logical pixels.
 pub const RISE: f32 = 8.;
@@ -83,6 +90,34 @@ where
 {
     let policy = Transition::new(CONTROL).easing(EASE);
     transition(id, target, policy, window, cx)
+}
+
+/// Fades `element` in, when it takes the place of something else. Keyed by `id` as [`rise_in`].
+pub fn fade_in<E>(element: E, id: impl Into<ElementId>) -> AnimationElement<E>
+where
+    E: IntoElement + Styled + 'static,
+{
+    element.with_animation(
+        id,
+        Animation::new(ENTRANCE).with_easing(|progress| EASE.sample(progress)),
+        |element, delta| element.opacity(delta),
+    )
+}
+
+/// Makes `element` breathe while what it stands for loads. It redraws the current view until it
+/// goes away, so use it in a cached view.
+pub fn pulse<E>(element: E, id: impl Into<ElementId>) -> AnimationElement<E>
+where
+    E: IntoElement + Styled + 'static,
+{
+    element.with_animation(
+        id,
+        Animation::new(PULSE)
+            .repeat_synced()
+            .with_steps(PULSE_STEPS)
+            .with_easing(ease_in_out),
+        |element, delta| element.opacity(1. - PULSE_DEPTH * (1. - (2. * delta - 1.).abs())),
+    )
 }
 
 /// How something that comes and goes does so.

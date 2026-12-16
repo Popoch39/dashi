@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{TestAppContext, px, size};
+use gpui_kit::{TestAppContext, px};
 
 use crate::support::Dashi;
 
@@ -34,7 +34,7 @@ fn the_cards_ask_for_seven_calendar_days_that_end_now(cx: &mut TestAppContext) {
     dashi.connect();
 
     dashi.wait_for_text("12");
-    let requests = dashi.umami.requests(CHARTS);
+    let requests = dashi.umami.parameters_of(CHARTS);
     assert_eq!(requests.len(), 1);
     // 2026-12-10 at midnight in Paris, then 2026-12-16 at 16:17, the minute that has begun.
     assert_eq!(requests[0]["startAt"], "1796857200000");
@@ -69,7 +69,7 @@ fn the_curves_survive_a_clock_change(cx: &mut TestAppContext) {
         dashi.connect();
 
         dashi.wait_for_text("12");
-        let requests = dashi.umami.requests(CHARTS);
+        let requests = dashi.umami.parameters_of(CHARTS);
         assert_eq!(requests[0]["startAt"], start, "at {now}");
         assert_eq!(requests[0]["timezone"], offset, "at {now}");
     }
@@ -197,7 +197,7 @@ fn the_grid_follows_the_width_of_the_window(cx: &mut TestAppContext) {
     dashi.wait_for_text("A");
 
     for (width, columns) in [(1200., 4), (900., 3), (600., 2), (400., 1), (1500., 5)] {
-        dashi.resize(size(px(width), px(2000.)));
+        dashi.resize(width, 2000.);
         let first_row = dashi.find("A").bounds().origin.y;
         let in_first_row = names.map(|name| dashi.find(name).bounds().origin.y == first_row);
         let count = in_first_row.iter().filter(|is_in| **is_in).count();

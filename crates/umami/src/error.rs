@@ -10,6 +10,9 @@ pub enum Error {
     /// same.
     #[error("the server refused the API key")]
     Unauthorized,
+    /// The Website is gone, or the user can no longer see it.
+    #[error("the website is not available")]
+    WebsiteUnavailable,
     /// The Server sends to another address. The client does not go there: the API key is only
     /// for the address the user gave.
     #[error("the server redirects to {}", location.as_deref().unwrap_or("an unknown address"))]

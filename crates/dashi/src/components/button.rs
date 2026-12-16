@@ -1,10 +1,10 @@
-//! The button of the design. Its fill eases between rest and hover and gives in under a press,
-//! and a ring surrounds it while it holds the keyboard focus. gpui-kit's button, transparent over
+//! The button of the design. Its fill and edge ease between rest and hover, it gives in under a
+//! press, and a ring surrounds it while it holds the keyboard focus. gpui-kit's button, transparent over
 //! the fill, keeps the focus, the keys, the spinner and the accessibility.
 
 use gpui_kit::{
-    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _, Window,
+    App, ClickEvent, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, RenderOnce, SharedString, Styled, Window,
     assets::IconName,
     component::{
         Disableable as _, FocusableExt as _, Sizable as _,
@@ -17,53 +17,115 @@ use gpui_kit::{
 
 use super::PointerState;
 use crate::theme::{
-    metrics::RADIUS_BUTTON, motion::ease_control, palette::Palette, typography::TEXT_SIZE,
+    metrics::{RADIUS_BUTTON, RADIUS_CONTROL, RING_GAP, RING_WIDTH},
+    motion::ease_control,
+    palette::Palette,
+    typography::TEXT_SIZE,
 };
 
-const HEIGHT: f32 = 44.;
+const ACCENT_HEIGHT: f32 = 44.;
+const OUTLINE_HEIGHT: f32 = 34.;
+/// The space on each side of the content, and the one before a leading icon.
+const PADDING: f32 = 12.;
+const ICON_PADDING: f32 = 8.;
 /// How far the fill draws back on each side under a press, as a share of the width.
 const PRESS_INSET: f32 = 0.02;
 const ICON_SIZE: f32 = 16.;
 /// The share of the size of a gpui-kit button its icon takes.
 const KIT_ICON_SHARE: f32 = 0.75;
-/// The focus ring: this wide, this far outside the button.
-const RING_WIDTH: f32 = 2.;
-const RING_GAP: f32 = 2.;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// The colours a button is drawn in.
-struct Look {
+/// A colour at rest and under the pointer.
+struct Shades {
     rest: Hsla,
     hover: Hsla,
-    text: Hsla,
 }
 
-/// Fills the width it is given. It animates, so it belongs in a cached view.
+/// What tells one kind of button from another.
+struct Look {
+    fill: Shades,
+    edge: Option<Shades>,
+    text: Hsla,
+    weight: FontWeight,
+    height: f32,
+    radius: f32,
+    /// Whether it fills the width it is given, rather than fitting its content.
+    fills_width: bool,
+}
+
+/// It animates, so it belongs in a cached view.
 #[derive(IntoElement)]
 pub struct Button {
     id: ElementId,
     label: SharedString,
+    icon: Option<IconName>,
     look: Look,
     loading: bool,
     on_click: Option<ClickHandler>,
 }
 
 impl Button {
-    /// The call to action of a screen, which has one at most.
+    /// The call to action of a screen, which has one at most. It fills the width it is given.
     pub fn accent(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Self {
         let palette = Palette::of(cx);
+        let look = Look {
+            fill: Shades {
+                rest: rgb(palette.accent).into(),
+                hover: rgb(palette.accent_hover).into(),
+            },
+            edge: None,
+            text: rgb(palette.on_accent).into(),
+            weight: FontWeight::SEMIBOLD,
+            height: ACCENT_HEIGHT,
+            radius: RADIUS_BUTTON,
+            fills_width: true,
+        };
+        Self::new(id, label, look)
+    }
+
+    /// A secondary action, as wide as its content.
+    pub fn outline(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Self {
+        let palette = Palette::of(cx);
+        let look = Look {
+            fill: Shades {
+                rest: rgb(palette.surface).into(),
+                hover: rgb(palette.surface).into(),
+            },
+            edge: Some(Shades {
+                rest: rgb(palette.border).into(),
+                hover: rgb(palette.border_strong).into(),
+            }),
+            text: rgb(palette.text).into(),
+            weight: FontWeight::MEDIUM,
+            height: OUTLINE_HEIGHT,
+            radius: RADIUS_CONTROL,
+            fills_width: false,
+        };
+        Self::new(id, label, look)
+    }
+
+    fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, look: Look) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
-            look: Look {
-                rest: rgb(palette.accent).into(),
-                hover: rgb(palette.accent_hover).into(),
-                text: rgb(palette.on_accent).into(),
-            },
+            icon: None,
+            look,
             loading: false,
             on_click: None,
         }
+    }
+
+    /// An icon before the label.
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// How tall it is, in logical pixels, when its kind does not suit its place.
+    pub fn height(mut self, height: f32) -> Self {
+        self.look.height = height;
+        self
     }
 
     /// Shows that what the button started still runs, and takes no click meanwhile.
@@ -83,6 +145,11 @@ impl Button {
     fn kit_button(self, focus_handle: &FocusHandle, cx: &App) -> KitButton {
         let text = self.look.text;
         let transparent = text.opacity(0.);
+        let leading = if self.icon.is_some() {
+            ICON_PADDING
+        } else {
+            PADDING
+        };
         KitButton::new("button")
             .custom(
                 ButtonCustomVariant::new(cx)
@@ -92,18 +159,21 @@ impl Button {
             .track_focus(focus_handle)
             .focus_ring(false)
             .label(self.label)
+            .when_some(self.icon, KitButton::icon)
             .loading(self.loading)
             .loading_icon(IconName::LoaderCircle)
             .disabled(self.loading)
             // The size only sets the icon, as the button fills its parent.
             .with_size(px(ICON_SIZE / KIT_ICON_SHARE))
             .size_full()
+            .pl(px(leading))
+            .pr(px(PADDING))
             // Set here, these also hold while the button is disabled.
             .bg(transparent)
             .border_color(transparent)
             .text_color(text)
             .text_size(px(TEXT_SIZE))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.look.weight)
             .when_some(self.on_click, |button, handler| {
                 button.on_click(move |event, window, cx| handler(event, window, cx))
             })
@@ -124,29 +194,31 @@ impl RenderOnce for Button {
         let hovered = pointer.hovered(cx) && !loading;
         let pressed = pointer.pressed(cx) && !loading;
 
-        let fill = if hovered {
-            self.look.hover
-        } else {
-            self.look.rest
-        };
-        let fill = ease_control((id.clone(), "fill"), fill, window, cx);
+        let target = |shades: &Shades| if hovered { shades.hover } else { shades.rest };
+        let fill = ease_control((id.clone(), "fill"), target(&self.look.fill), window, cx);
+        let edge = self.look.edge.as_ref().map(target);
+        let edge = edge.map(|edge| ease_control((id.clone(), "edge"), edge, window, cx));
         let inset = if pressed { PRESS_INSET } else { 0. };
         let inset = ease_control((id.clone(), "press"), inset, window, cx);
+
+        let radius = self.look.radius;
+        let fill = fill_layer(fill, inset, radius)
+            .when_some(edge, |fill, edge| fill.border_1().border_color(edge));
 
         pointer
             .attach(div().id(id))
             .relative()
             .flex_none()
-            .w_full()
-            .h(px(HEIGHT))
-            .child(fill_layer(fill, inset))
-            .when(shows_focus, |button| button.child(focus_ring(cx)))
+            .when(self.look.fills_width, Styled::w_full)
+            .h(px(self.look.height))
+            .child(fill)
+            .when(shows_focus, |button| button.child(focus_ring(radius, cx)))
             .child(self.kit_button(&focus_handle, cx))
     }
 }
 
 /// The fill of the button, drawn back from its edges by `inset`, a share of its size.
-fn fill_layer(fill: Hsla, inset: f32) -> impl IntoElement {
+fn fill_layer(fill: Hsla, inset: f32, radius: f32) -> Div {
     let inset = gpui_kit::relative(inset);
     div()
         .absolute()
@@ -154,11 +226,11 @@ fn fill_layer(fill: Hsla, inset: f32) -> impl IntoElement {
         .bottom(inset)
         .left(inset)
         .right(inset)
-        .rounded(px(RADIUS_BUTTON))
+        .rounded(px(radius))
         .bg(fill)
 }
 
-fn focus_ring(cx: &App) -> impl IntoElement {
+fn focus_ring(radius: f32, cx: &App) -> impl IntoElement {
     let offset = px(-(RING_GAP + RING_WIDTH));
     div()
         .absolute()
@@ -166,7 +238,7 @@ fn focus_ring(cx: &App) -> impl IntoElement {
         .bottom(offset)
         .left(offset)
         .right(offset)
-        .rounded(px(RADIUS_BUTTON + RING_GAP + RING_WIDTH))
+        .rounded(px(radius + RING_GAP + RING_WIDTH))
         .border(px(RING_WIDTH))
         .border_color(rgb(Palette::of(cx).focus_ring))
 }

@@ -5,15 +5,12 @@ mod view;
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::{
-    Context, EventEmitter, FocusHandle, SharedString, StyleRefinement, Styled as _, Subscription,
-    Window, px,
+    App, Context, EventEmitter, FocusHandle, Focusable, SharedString, StyleRefinement, Styled as _,
+    Subscription, Window, px,
 };
 use umami::{VisitorTrend, Website};
 
-use crate::{
-    format::{full_count, short_count},
-    theme::motion::Entrance,
-};
+use crate::{format, theme::motion::Entrance};
 
 /// What the user does with a card.
 pub enum CardEvent {
@@ -52,6 +49,12 @@ pub struct WebsiteCard {
 }
 
 impl EventEmitter<CardEvent> for WebsiteCard {}
+
+impl Focusable for WebsiteCard {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
 
 impl WebsiteCard {
     pub const HEIGHT: f32 = 144.;
@@ -100,9 +103,9 @@ impl WebsiteCard {
                 } else {
                     "visitors"
                 };
-                let count = full_count(trend.visitors);
+                let count = format::full_number(trend.visitors);
                 let figures = ReadyFigures {
-                    visitors: short_count(trend.visitors).into(),
+                    visitors: format::number(trend.visitors),
                     noun,
                     curve: trend.half_days.iter().map(|count| *count as f32).collect(),
                     entrance: Entrance::of_content(cx),

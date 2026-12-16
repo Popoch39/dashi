@@ -2,7 +2,7 @@
 
 use std::{env, path::PathBuf, sync::Arc};
 
-use gpui_kit::Global;
+use gpui_kit::{App, Global};
 use jiff::ZonedDateTime;
 
 use crate::services::credential_store::{CredentialStore, SystemKeyring};
@@ -27,6 +27,11 @@ pub struct Environment {
 impl Global for Environment {}
 
 impl Environment {
+    /// The current date and time, in the time zone of the user.
+    pub fn now(cx: &App) -> ZonedDateTime {
+        (cx.global::<Self>().clock)()
+    }
+
     /// The real clock, keyring and preferences folder.
     pub fn system() -> Self {
         Self {

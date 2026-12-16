@@ -46,7 +46,7 @@ pub fn list(state: &State, request: &Request) -> ResponseTemplate {
             ids.contains(&website.id()) && !state.without_figures.contains(website.name())
         })
         .map(|website| {
-            let Visitors { total, half_days } = website.visitors();
+            let Visitors { total, half_days } = &website.visitors;
             let chart = json!({"values": half_days, "total": total});
             (website.id().to_owned(), chart)
         })

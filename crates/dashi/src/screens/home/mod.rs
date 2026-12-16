@@ -11,8 +11,8 @@ use std::{
 };
 
 use gpui_kit::{
-    AppContext as _, Context, Entity, EventEmitter, ScrollStrategy, SharedString, Task,
-    UniformListScrollHandle, Window,
+    AppContext as _, Context, Entity, EventEmitter, Focusable as _, ScrollStrategy, SharedString,
+    Task, UniformListScrollHandle, Window,
 };
 use umami::{Client, Period, VisitorTrend, Website};
 
@@ -27,7 +27,6 @@ const STAGGERED_CARDS: usize = 8;
 
 /// What Home leads to.
 pub enum HomeEvent {
-    #[expect(dead_code, reason = "the page of a Website, #6, reads it")]
     OpenWebsite(Website),
 }
 
@@ -102,6 +101,19 @@ impl Home {
         }
     }
 
+    /// Gives the keyboard focus back to the card of the Website `id`, which the user opened. The
+    /// window may have been resized since: only a card on screen can keep the focus.
+    pub fn return_to(&self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut cards = self.cards.iter();
+        let Some(position) = cards.position(|card| card.read(cx).website().id == id) else {
+            return;
+        };
+        let row = position / view::columns(window);
+        self.scroll.scroll_to_item(row, ScrollStrategy::Center);
+        self.cards[position].focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
     /// Asks for the figures of every card, some at a time.
     fn load_figures(&mut self, cx: &mut Context<Self>) {
         self.waiting = self
@@ -123,7 +135,7 @@ impl Home {
                 .iter()
                 .map(|card| card.read(cx).website().id.clone())
                 .collect();
-            let period = Period::last_7_days(&(cx.global::<Environment>().clock)());
+            let period = Period::last_7_days(&Environment::now(cx));
             RuntimeBridge::load(
                 async move { client.visitor_trends(&ids, &period).await },
                 move |home: &mut Self, trends, cx| {

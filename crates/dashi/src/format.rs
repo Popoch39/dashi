@@ -1,8 +1,32 @@
-//! How numbers read on screen.
+//! How numbers read: short enough to be grasped at a glance, or in full.
 
-/// A count in full, its thousands apart: `12,912`.
-pub fn full_count(count: u64) -> String {
-    let digits = count.to_string();
+use std::time::Duration;
+
+use gpui_kit::SharedString;
+
+/// The first number that is shortened.
+const SHORTENED_FROM: u64 = 10_000;
+const SUFFIXES: [&str; 4] = ["K", "M", "B", "T"];
+
+/// `3,315` whole up to 9,999, then `12.9K` or `1.2M`.
+pub fn number(value: u64) -> SharedString {
+    if value < SHORTENED_FROM {
+        return full_number(value).into();
+    }
+    let mut tenths = value as f64 / 100.;
+    let mut suffixes = SUFFIXES.iter().peekable();
+    // Rounds before choosing the suffix: 999,960 is 1M, not 1000K.
+    while tenths.round() >= 10_000. && suffixes.len() > 1 {
+        tenths /= 1_000.;
+        suffixes.next();
+    }
+    let suffix = suffixes.next().copied().unwrap_or_default();
+    format!("{}{suffix}", tenths.round() / 10.).into()
+}
+
+/// `value` whole, with its thousands set apart: `1,234,567`.
+pub fn full_number(value: u64) -> String {
+    let digits = value.to_string();
     let mut text = String::with_capacity(digits.len() + digits.len() / 3);
     for (position, digit) in digits.chars().enumerate() {
         if position > 0 && (digits.len() - position).is_multiple_of(3) {
@@ -13,26 +37,14 @@ pub fn full_count(count: u64) -> String {
     text
 }
 
-/// A count that fits where room is short: in full below 10,000, then `12.9K` and `1.2M`.
-pub fn short_count(count: u64) -> String {
-    /// The smallest counts written in thousands, and in millions once rounded.
-    const FIRST_SHORTENED: u64 = 10_000;
-    const FIRST_IN_MILLIONS: u64 = 999_950;
-    if count < FIRST_SHORTENED {
-        full_count(count)
-    } else if count < FIRST_IN_MILLIONS {
-        in_units(count, 1_000, "K")
-    } else {
-        in_units(count, 1_000_000, "M")
+/// `38s`, `1m 42s` or `1h 05m`. The seconds are left out from an hour on.
+pub fn duration(value: Duration) -> SharedString {
+    let seconds = value.as_secs_f64().round() as u64;
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => format!("{seconds}s"),
+        (0, minutes) => format!("{minutes}m {seconds:02}s"),
+        (hours, minutes) => format!("{hours}h {minutes:02}m"),
     }
-}
-
-/// `count` in `unit`s, to the nearest tenth, which is left out at zero.
-fn in_units(count: u64, unit: u64, suffix: &str) -> String {
-    let tenths = count.saturating_add(unit / 20) / (unit / 10);
-    let whole = full_count(tenths / 10);
-    match tenths % 10 {
-        0 => format!("{whole}{suffix}"),
-        tenth => format!("{whole}.{tenth}{suffix}"),
-    }
+    .into()
 }

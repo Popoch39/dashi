@@ -3,6 +3,7 @@
 
 mod answers;
 mod charts;
+mod key_figures;
 mod stranger;
 mod teams;
 mod websites;
@@ -17,6 +18,7 @@ use tokio::runtime::{Builder, Runtime};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
 use charts::Visitors;
+pub use key_figures::Figures;
 pub use stranger::Stranger;
 pub use teams::Role;
 use teams::{Team, TeamId};
@@ -58,6 +60,13 @@ struct State {
     trouble: Option<Trouble>,
 }
 
+impl State {
+    fn website_mut(&mut self, name: &str) -> &mut Website {
+        let website = self.websites.iter_mut().find(|known| known.name() == name);
+        website.expect("the Website was added")
+    }
+}
+
 /// What can go wrong.
 enum Trouble {
     /// Every route answers this status.
@@ -68,6 +77,8 @@ enum Trouble {
     ChartsDown(u16),
     /// Every route redirects to another address.
     Moved(String),
+    /// The API key was revoked.
+    Revoked,
     /// Something else answers at its address.
     Replaced(Stranger),
 }
@@ -152,6 +163,11 @@ impl Umami {
         self.state().trouble = Some(Trouble::Moved(url));
     }
 
+    /// Revokes the API key.
+    pub fn revoke_key(&self) {
+        self.state().trouble = Some(Trouble::Revoked);
+    }
+
     /// Puts something that is not Umami at its address.
     pub fn replace_with(&self, stranger: Stranger) {
         self.state().trouble = Some(Trouble::Replaced(stranger));
@@ -184,13 +200,7 @@ impl Umami {
     /// Gives the Website named `name` distinct `visitors` over the last 7 days, seen again and
     /// again in `half_days`.
     pub fn set_visitors(&self, name: &str, visitors: u64, half_days: &[u64]) {
-        let mut state = self.state();
-        let website = state
-            .websites
-            .iter_mut()
-            .find(|website| website.name() == name)
-            .expect("the Website was added");
-        website.set_visitors(Visitors::new(visitors, half_days));
+        self.state().website_mut(name).visitors = Visitors::new(visitors, half_days);
     }
 
     fn insert_website(&self, name: &str, domain: Option<&str>, team: Option<TeamId>) {
@@ -199,25 +209,41 @@ impl Umami {
         state.websites.push(website);
     }
 
+    /// Sets what it counted on the Website `name`, over the Period asked for and over the one
+    /// before.
+    pub fn set_figures(&self, name: &str, figures: Figures, previous: Figures) {
+        let mut state = self.state();
+        let website = state.website_mut(name);
+        website.figures = figures;
+        website.previous_figures = previous;
+    }
+
+    /// Deletes the Website `name`.
+    pub fn delete_website(&self, name: &str) {
+        self.state().websites.retain(|known| known.name() != name);
+    }
+
     /// The path of every request received, in order.
     pub fn requested_paths(&self) -> Vec<String> {
-        self.runtime
-            .block_on(self.server.received_requests())
-            .expect("wiremock records the requests")
+        self.received_requests()
             .iter()
             .map(|request| request.url.path().to_owned())
             .collect()
     }
 
-    /// The parameters of every request received on `path`, in order.
-    pub fn requests(&self, path: &str) -> Vec<HashMap<String, String>> {
+    /// The parameters of every request received for a path that ends with `ending`, in order.
+    pub fn parameters_of(&self, ending: &str) -> Vec<HashMap<String, String>> {
+        self.received_requests()
+            .iter()
+            .filter(|request| request.url.path().ends_with(ending))
+            .map(|request| request.url.query_pairs().into_owned().collect())
+            .collect()
+    }
+
+    fn received_requests(&self) -> Vec<Request> {
         self.runtime
             .block_on(self.server.received_requests())
             .expect("wiremock records the requests")
-            .iter()
-            .filter(|request| request.url.path() == path)
-            .map(|request| request.url.query_pairs().into_owned().collect())
-            .collect()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -261,6 +287,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
             return ResponseTemplate::new(308)
                 .insert_header("location", format!("{url}{path}").as_str());
         }
+        Some(Trouble::Revoked) => return answers::unauthorized(state.version),
         Some(Trouble::Replaced(stranger)) => return stranger.answer(),
         _ => {}
     }
@@ -271,6 +298,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
     match segments.as_slice() {
         ["api", "websites"] => websites::list(state, request),
         ["api", "websites", "charts"] => charts::list(state, request),
+        ["api", "websites", website, "stats"] => key_figures::of_website(state, website, request),
         ["api", "me", "teams"] => teams::list(state, request),
         ["api", "teams", team, "websites"] => websites::list_of_team(state, team, request),
         _ => answers::not_found(),

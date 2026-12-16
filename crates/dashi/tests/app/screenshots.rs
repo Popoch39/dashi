@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::{Role, Studio, Umami, Version};
+use crate::support::{Figures, Role, Studio, Umami, Version};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -121,4 +121,58 @@ fn add_websites(umami: &Umami) {
         1_234_567,
         &[40, 90, 45, 80, 30, 60, 35, 70, 60, 120, 80, 160, 90, 100],
     );
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn website() {
+    let figures = Figures {
+        views: 12_940,
+        visitors: 3_315,
+        visits: 4_102,
+        bounces: 1_969,
+        seconds: 418_404,
+    };
+    let previous = Figures {
+        views: 12_951,
+        visitors: 2_960,
+        visits: 4_273,
+        bounces: 1_923,
+        seconds: 440_119,
+    };
+    let mut studio = Studio::open();
+    studio.umami.add_website("Atlas Docs", "docs.atlas.example");
+    studio.umami.add_website("Quiet Harbor", "quiet.example");
+    studio.umami.set_figures("Atlas Docs", figures, previous);
+    studio.connect();
+    studio.wait_for("Atlas Docs");
+    studio.press("tab");
+    studio.press("enter");
+    studio.wait_for("3,315");
+    studio.shoot("website");
+    studio.press("tab");
+    studio.shoot("website-back-focused");
+    for (name, width) in [("website-medium", 640.), ("website-narrow", 400.)] {
+        studio.resize(width, 800.);
+        studio.shoot(name);
+    }
+    studio.resize(1200., 800.);
+
+    studio.press("escape");
+    studio.press("tab");
+    studio.press("enter");
+    studio.wait_for("No earlier data");
+    studio.shoot("website-without-traffic");
+
+    studio.press("escape");
+    studio.umami.slow_down(Duration::from_secs(1));
+    studio.umami.break_down(500);
+    studio.press("enter");
+    studio.shoot("website-loading");
+    studio.wait_for("Try again");
+    studio.press("tab");
+    studio.press("tab");
+    studio.shoot("website-failed");
+    studio.resize(400., 800.);
+    studio.shoot("website-failed-narrow");
 }

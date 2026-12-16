@@ -20,8 +20,8 @@ const RESTING_SHADOW_OPACITY: f32 = 0.05;
 const LIFTED_SHADOW_OPACITY: f32 = 0.3;
 
 /// The focus ring: this wide, this far outside its element.
-const RING_WIDTH: f32 = 2.;
-const RING_GAP: f32 = 2.;
+pub const RING_WIDTH: f32 = 2.;
+pub const RING_GAP: f32 = 2.;
 
 /// The faint shadow a panel rests on. gpui blurs twice as wide as CSS for the same number, so
 /// the blurs of the design are halved.

@@ -1,7 +1,7 @@
 //! How a card looks.
 
 use gpui_kit::{
-    App, Context, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    AnyElement, App, Context, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
     TestSupportExt as _, Window,
     assets::IconName,
@@ -13,10 +13,10 @@ use gpui_kit::{
 
 use super::{CardEvent, Figures, ReadyFigures, WebsiteCard};
 use crate::{
-    components::{PointerState, Skeleton, Sparkline},
+    components::{PointerState, Sparkline, placeholder, wide_placeholder},
     theme::{
         metrics::{RADIUS_PANEL, focus_ring, lifting_shadow},
-        motion::{RISE, ease_control},
+        motion::{RISE, ease_control, pulse},
         palette::Palette,
         typography::Typography as _,
     },
@@ -113,7 +113,7 @@ impl WebsiteCard {
             })
     }
 
-    fn figures(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
+    fn figures(&self, window: &Window, cx: &App) -> AnyElement {
         let row = h_flex()
             .flex_none()
             .w_full()
@@ -121,24 +121,28 @@ impl WebsiteCard {
             .items_end()
             .gap(px(FIGURES_GAP));
         match &self.figures {
-            Figures::Loading => row
-                .child(number_placeholder())
-                .child(Skeleton::wide(CURVE_HEIGHT)),
+            Figures::Loading => {
+                let row = row
+                    .child(number_placeholder(cx))
+                    .child(wide_placeholder(CURVE_HEIGHT, cx));
+                pulse(row, "pulse").into_any_element()
+            }
             Figures::Ready(figures) => row
                 .opacity(figures.entrance.progress(window, cx))
                 .child(visitors(figures, cx))
-                .child(curve(figures, cx)),
-            Figures::Unavailable => row.child(unavailable(cx)),
+                .child(curve(figures, cx))
+                .into_any_element(),
+            Figures::Unavailable => row.child(unavailable(cx)).into_any_element(),
         }
     }
 }
 
-fn number_placeholder() -> impl IntoElement {
+fn number_placeholder(cx: &App) -> impl IntoElement + use<> {
     v_flex()
         .flex_none()
         .gap(px(6.))
-        .child(Skeleton::new(72., 24.))
-        .child(Skeleton::new(48., 10.))
+        .child(placeholder(72., 24., cx))
+        .child(placeholder(48., 10., cx))
 }
 
 fn visitors(figures: &ReadyFigures, cx: &App) -> impl IntoElement + use<> {
