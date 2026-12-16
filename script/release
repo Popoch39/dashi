@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Releases Dashi from main: sets the version, names the Unreleased section of CHANGELOG.md after it,
+# commits, tags and pushes. The tag starts the Release workflow, which builds and publishes.
+# Usage: script/release <patch|minor|major|version>, such as script/release 0.2.0
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+# The version asked for, from the current one when it is only a step.
+next_version() {
+  local current=$1 step=$2 major minor patch
+  IFS=. read -r major minor patch <<< "${current%%-*}"
+  case $step in
+    major) echo "$((major + 1)).0.0" ;;
+    minor) echo "$major.$((minor + 1)).0" ;;
+    patch) echo "$major.$minor.$((patch + 1))" ;;
+    *)
+      [[ $step =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "$step is not a version."
+      echo "$step"
+      ;;
+  esac
+}
+
+check_branch() {
+  [[ $(git branch --show-current) == main ]] || fail "Releases are made from main."
+  [[ -z $(git status --porcelain) ]] || fail "Commit or stash your changes first."
+  git fetch --quiet --tags origin main
+  [[ $(git rev-parse HEAD) == $(git rev-parse FETCH_HEAD) ]] ||
+    fail "main is not the same as on GitHub: pull or push first."
+}
+
+set_version() {
+  local version=$1
+  sed "s/^version = \".*\"$/version = \"$version\"/" Cargo.toml > "$work/Cargo.toml"
+  cat "$work/Cargo.toml" > Cargo.toml
+  # Only the workspace crates change in Cargo.lock.
+  cargo update --workspace --offline --quiet
+}
+
+# Leaves an empty Unreleased section for what comes next.
+name_changelog_section() {
+  local version=$1
+  awk -v heading="## [$version] - $(date +%F)" '
+    { print }
+    /^## \[Unreleased\]/ { print ""; print heading }
+  ' CHANGELOG.md > "$work/CHANGELOG.md"
+  cat "$work/CHANGELOG.md" > CHANGELOG.md
+}
+
+step=${1:?Usage: script/release <patch|minor|major|version>}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+check_branch
+version=$(next_version "$(script/version)" "$step")
+tag="v$version"
+! git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null || fail "$tag already exists."
+notes=$(script/release-notes Unreleased)
+
+printf 'Dashi %s\n%s\n\n' "$version" "$notes"
+read -rp "Commit, tag and push $tag? [y/N] " answer || answer=
+[[ $answer == [yY] ]] || fail "Nothing was released."
+
+set_version "$version"
+name_changelog_section "$version"
+script/check-tag "$tag"
+git commit --quiet -m "Release $version" -- Cargo.toml Cargo.lock CHANGELOG.md
+git tag "$tag"
+# Both or neither: a tag without its commit on main would release something main does not have.
+git push --atomic origin main "$tag" ||
+  fail "$tag is ready here but was not pushed. Try again: git push --atomic origin main $tag"
+echo "The Release workflow builds and publishes it: https://github.com/Popoch39/dashi/actions/workflows/release.yml"

@@ -17,3 +17,4 @@ What each release of Dashi changes, newest first. The format is the one of
 - The numbers refresh every minute while the window is active, and on demand.
 - A light and a dark theme, which follow the system or your choice.
 - Packages for Linux (x86_64 and arm64), macOS (Apple silicon and Intel) and Windows (x86_64).
+- Install, update or remove it with one `curl` command, on Linux and macOS.

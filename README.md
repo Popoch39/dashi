@@ -25,8 +25,18 @@ supported.
 
 ## Installation
 
-Each release on the [Releases page](https://github.com/Popoch39/umami_client_dashboard/releases)
-has one package per platform:
+On Linux and macOS, this installs the latest version, or updates Dashi to it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Popoch39/dashi/main/install.sh | sh
+```
+
+It checks the download against the checksums of the release, then installs it in `~/.local` on
+Linux (see [what Dashi needs](#linux)), and in Applications on macOS. To remove Dashi, run it with
+`| sh -s -- --uninstall` at the end; for another version, with `| DASHI_VERSION=0.1.0 sh`.
+
+On Windows, or to install it by hand, each release on the
+[Releases page](https://github.com/Popoch39/dashi/releases) has one package per platform:
 
 | Platform | Package |
 | --- | --- |
@@ -126,8 +136,8 @@ itself. On macOS you also need Xcode, and on Windows the C++ build tools of Visu
 or Ubuntu, `script/install-linux-dependencies` installs the libraries of the build.
 
 ```sh
-git clone https://github.com/Popoch39/umami_client_dashboard
-cd umami_client_dashboard
+git clone https://github.com/Popoch39/dashi
+cd dashi
 cargo build --release --locked
 ```
 
@@ -156,15 +166,17 @@ The vocabulary is in [GLOSSARY.md](GLOSSARY.md) and the decisions are in [docs/a
 
 ### Releasing
 
-Pushing a tag publishes a release. It has to be `v` and the version of the workspace, and that
-version needs a section in [CHANGELOG.md](CHANGELOG.md), which becomes the notes of the release:
-`script/check-tag v0.1.0` tells whether a tag is right.
+Write what changes for users under Unreleased in [CHANGELOG.md](CHANGELOG.md) as you go: it becomes
+the notes of the release. If the screens changed, run `make screenshots` and copy
+`readme-home-light.png` and `readme-website-light.png` to `docs/screenshots`, as `home.png` and
+`website.png`. Then, from an up-to-date `main`:
 
-1. Set `version` in `Cargo.toml` and run `cargo check`, which updates `Cargo.lock`.
-2. In `CHANGELOG.md`, name the Unreleased section after the version: `## [0.1.0] - 2026-12-31`.
-3. If the screens changed, run `make screenshots` and copy `readme-home-light.png` and
-   `readme-website-light.png` to `docs/screenshots`, as `home.png` and `website.png`.
-4. Commit, then tag and push: `git tag v0.1.0 && git push origin main v0.1.0`.
+```sh
+make release VERSION=minor     # or patch, major, or a version such as 0.1.0
+```
+
+It shows the notes and asks before it goes on. It then sets the version in `Cargo.toml` and
+`Cargo.lock`, names the Unreleased section after it, commits, and pushes `main` with the tag.
 
 The [Release workflow](.github/workflows/release.yml) then builds every package and publishes them
 together, or publishes nothing if one fails. To try the packages without publishing, run it by hand:
