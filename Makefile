@@ -2,7 +2,7 @@
 CARGO_JOBS := $(if $(JOBS),-j $(JOBS))
 UMAMI := docker compose -f dev/umami/compose.yml
 
-.PHONY: check fmt typecheck lint test run umami umami-stop screenshots
+.PHONY: check fmt typecheck lint test run umami umami-stop screenshots release
 
 ## Everything a change has to pass.
 check: fmt typecheck lint test
@@ -33,3 +33,7 @@ umami-stop:
 ## Draws every screen in both themes to target/screenshots, without opening a window. Needs a GPU.
 screenshots:
 	SCREENSHOTS=$(CURDIR)/target/screenshots cargo test --locked $(CARGO_JOBS) -p dashi --test app -- --ignored screenshots
+
+## Releases what main has, such as make release VERSION=minor, or patch, major or 0.2.0.
+release:
+	script/release $(VERSION)
