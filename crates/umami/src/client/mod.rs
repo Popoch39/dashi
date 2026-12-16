@@ -1,5 +1,6 @@
 //! The client: the requests it can make, one area per child module, and what they all share.
 
+mod analytics;
 mod websites;
 
 use std::time::Duration;
@@ -9,7 +10,7 @@ use reqwest::{
     header::{AUTHORIZATION, HeaderValue, LOCATION},
     redirect,
 };
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 
 use crate::{Error, ServerUrl};
 
@@ -58,7 +59,7 @@ impl Client {
     async fn get<T: DeserializeOwned>(
         &self,
         path: &str,
-        query: &[(&str, &str)],
+        query: &[(&str, impl Serialize)],
     ) -> Result<T, Error> {
         let response = self
             .http

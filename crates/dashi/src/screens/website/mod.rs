@@ -1,6 +1,11 @@
 //! The page of a Website.
 
+mod figure;
+mod figure_cell;
+mod key_figures_panel;
 mod top_bar;
+
+use std::sync::Arc;
 
 use gpui_kit::{
     App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, KeyBinding,
@@ -9,9 +14,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     px, rgb,
 };
-use umami::Website;
+use umami::{Client, Website};
 
 use crate::theme::{metrics::PAGE_PADDING, palette::Palette, typography::Typography as _};
+use key_figures_panel::KeyFiguresPanel;
 use top_bar::TopBar;
 
 gpui_kit::actions!(website, [GoBack]);
@@ -39,11 +45,13 @@ pub struct WebsitePage {
     name: SharedString,
     domain: Option<SharedString>,
     top_bar: Entity<TopBar>,
+    key_figures: Entity<KeyFiguresPanel>,
 }
 
 impl WebsitePage {
-    pub fn new(website: Website, cx: &mut Context<Self>) -> Self {
+    pub fn new(client: Arc<Client>, website: Website, cx: &mut Context<Self>) -> Self {
         Self {
+            key_figures: cx.new(|cx| KeyFiguresPanel::new(client, website.id, cx)),
             name: website.name.into(),
             domain: website.domain.map(SharedString::from),
             top_bar: cx.new(|_| TopBar),
@@ -71,7 +79,7 @@ impl WebsitePage {
 }
 
 impl Render for WebsitePage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         v_flex()
             .id("website")
             .size_full()
@@ -80,5 +88,10 @@ impl Render for WebsitePage {
             .gap(px(SECTION_GAP))
             .child(self.top_bar.clone().cached(TopBar::layout()))
             .child(self.title(Palette::of(cx)))
+            .child(
+                self.key_figures
+                    .clone()
+                    .cached(KeyFiguresPanel::layout(window)),
+            )
     }
 }

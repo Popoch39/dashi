@@ -2,10 +2,12 @@
 //! tests say what it holds and how it fares, not what it answers.
 
 mod answers;
+mod key_figures;
 mod teams;
 mod websites;
 
 use std::{
+    collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
@@ -13,6 +15,7 @@ use std::{
 use tokio::runtime::{Builder, Runtime};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
+pub use key_figures::Figures;
 pub use teams::Role;
 use teams::{Team, TeamId};
 use websites::Website;
@@ -152,14 +155,42 @@ impl Umami {
         state.websites.push(website);
     }
 
+    /// Sets what it counted on the Website `name`, over the Period asked for and over the one
+    /// before.
+    pub fn set_figures(&self, name: &str, figures: Figures, previous: Figures) {
+        let mut state = self.state();
+        let website = state.websites.iter_mut().find(|known| known.name() == name);
+        let website = website.expect("the Website was added");
+        website.figures = figures;
+        website.previous_figures = previous;
+    }
+
+    /// Deletes the Website `name`.
+    pub fn delete_website(&self, name: &str) {
+        self.state().websites.retain(|known| known.name() != name);
+    }
+
     /// The path of every request received, in order.
     pub fn requested_paths(&self) -> Vec<String> {
-        self.runtime
-            .block_on(self.server.received_requests())
-            .expect("wiremock records the requests")
+        self.received_requests()
             .iter()
             .map(|request| request.url.path().to_owned())
             .collect()
+    }
+
+    /// The parameters of every request received for a path that ends with `ending`, in order.
+    pub fn parameters_of(&self, ending: &str) -> Vec<HashMap<String, String>> {
+        self.received_requests()
+            .iter()
+            .filter(|request| request.url.path().ends_with(ending))
+            .map(|request| request.url.query_pairs().into_owned().collect())
+            .collect()
+    }
+
+    fn received_requests(&self) -> Vec<Request> {
+        self.runtime
+            .block_on(self.server.received_requests())
+            .expect("wiremock records the requests")
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -202,6 +233,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
     let segments: Vec<_> = path.split('/').skip(1).collect();
     match segments.as_slice() {
         ["api", "websites"] => websites::list(state, request),
+        ["api", "websites", website, "stats"] => key_figures::of_website(state, website, request),
         ["api", "me", "teams"] => teams::list(state, request),
         ["api", "teams", team, "websites"] => websites::list_of_team(state, team, request),
         _ => answers::not_found(),

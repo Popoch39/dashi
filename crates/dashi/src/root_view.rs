@@ -1,11 +1,13 @@
 //! The content of the window: one screen at a time.
 
+use std::sync::Arc;
+
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Styled as _, Subscription, Window, div,
     prelude::FluentBuilder as _, rgb,
 };
-use umami::Website;
+use umami::{Client, Website};
 
 use crate::{
     screens::{
@@ -22,6 +24,7 @@ enum Screen {
         _connected: Subscription,
     },
     Home {
+        client: Arc<Client>,
         home: Entity<Home>,
         _events: Subscription,
         /// The page open over Home, which stays as it was for the return.
@@ -71,6 +74,7 @@ impl RootView {
             HomeEvent::OpenWebsite(website) => root.open_website(website, window, cx),
         });
         self.screen = Screen::Home {
+            client: connected.client.clone(),
             home,
             _events: events,
             website: None,
@@ -80,11 +84,17 @@ impl RootView {
     }
 
     fn open_website(&mut self, website: &Website, window: &mut Window, cx: &mut Context<Self>) {
-        let Screen::Home { website: open, .. } = &mut self.screen else {
+        let Screen::Home {
+            client,
+            website: open,
+            ..
+        } = &mut self.screen
+        else {
             return;
         };
+        let client = client.clone();
         *open = Some(OpenWebsite {
-            page: cx.new(|cx| WebsitePage::new(website.clone(), cx)),
+            page: cx.new(|cx| WebsitePage::new(client, website.clone(), cx)),
             return_focus: window.focused(cx),
         });
         self.focus_handle.focus(window, cx);

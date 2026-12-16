@@ -8,11 +8,12 @@ use jiff::ZonedDateTime;
 
 use super::{folder::TestFolder, keyring::MemoryKeyring};
 
-/// When every test starts. The test clock moves on from here.
+/// When a test starts unless it says otherwise. The test clock moves on from here.
 const START: &str = "2026-12-16T16:17:00+01:00[Europe/Paris]";
 
 /// What the app is given instead of the real machine.
 pub struct Machine {
+    start: ZonedDateTime,
     preferences: TestFolder,
     keyring: Arc<MemoryKeyring>,
 }
@@ -20,7 +21,13 @@ pub struct Machine {
 impl Machine {
     /// A machine where Dashi never ran.
     pub fn new() -> Self {
+        Self::starting_at(START)
+    }
+
+    /// One where the test starts at `start`, a date with its time zone.
+    pub fn starting_at(start: &str) -> Self {
         Self {
+            start: start.parse().expect("a valid date"),
             preferences: TestFolder::new(),
             keyring: Arc::default(),
         }
@@ -29,7 +36,7 @@ impl Machine {
     /// One clock: moving the one of `executor` moves the timers of the app and its time of day
     /// together.
     pub fn environment(&self, executor: BackgroundExecutor) -> Environment {
-        let start: ZonedDateTime = START.parse().expect("a valid date");
+        let start = self.start.clone();
         let origin = executor.now();
         Environment {
             clock: Arc::new(move || &start + (executor.now() - origin)),

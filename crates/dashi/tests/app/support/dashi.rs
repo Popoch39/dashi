@@ -26,12 +26,20 @@ pub struct Dashi {
 impl Dashi {
     /// Starts the app as `main` does, on a machine where it never ran.
     pub fn open(cx: &mut TestAppContext) -> Self {
+        Self::open_on(Machine::new(), cx)
+    }
+
+    /// The same at `time`, a date with its time zone.
+    pub fn open_at(time: &str, cx: &mut TestAppContext) -> Self {
+        Self::open_on(Machine::starting_at(time), cx)
+    }
+
+    fn open_on(machine: Machine, cx: &mut TestAppContext) -> Self {
         // Answers come from the threads of the network runtime, which the test scheduler takes
         // for a mistake unless it may park.
         cx.executor().allow_parking();
         // An app of its own, as in a process of its own: a test can open several.
         let cx = &mut cx.new_app();
-        let machine = Machine::new();
         let environment = machine.environment(cx.executor());
         cx.update(|cx| {
             app::install(environment, cx).expect("the app starts");

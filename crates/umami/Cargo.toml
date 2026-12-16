@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 futures = { version = "0.3", default-features = false, features = ["alloc"] }
+jiff = "1"
 # Both sets of root certificates: a self-hosted Umami often has one from a private authority,
 # which only the system knows.
 reqwest = { version = "0.12", default-features = false, features = [
