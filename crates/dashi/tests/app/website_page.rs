@@ -1,5 +1,7 @@
 //! The page of a Website: opening it, its Key figures, going back.
 
+use std::time::Duration;
+
 use gpui_kit::TestAppContext;
 
 use crate::support::{Dashi, Figures};
@@ -73,6 +75,204 @@ fn the_key_figures_are_compared_to_the_previous_period(cx: &mut TestAppContext) 
         dashi.find(figure);
     }
     assert!(dashi.shows("Compared with the previous 7 days"));
+}
+
+#[gpui_kit::test]
+fn a_key_figure_that_falls_or_stays_says_so(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    let figures = Figures {
+        views: 1_002,
+        visitors: 60,
+        visits: 100,
+        bounces: 49,
+        seconds: 6_500,
+    };
+    let previous = Figures {
+        views: 1_000,
+        visitors: 80,
+        visits: 200,
+        bounces: 96,
+        seconds: 26_000,
+    };
+    dashi.umami.set_figures("Shop", figures, previous);
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("60");
+    for figure in [
+        "Visitors 60, down 25%",
+        "Visits 100, down 50%",
+        "Views 1,002, no change",
+        "Bounce rate 49%, up 1 point",
+        "Visit duration 1m 05s, down 50%",
+    ] {
+        dashi.find(figure);
+    }
+    for change in ["25%", "50%", "0%", "1 pt"] {
+        assert!(dashi.shows(change), "{change} in {:#?}", dashi.texts());
+    }
+}
+
+#[gpui_kit::test]
+fn nothing_is_a_percentage_of_an_empty_previous_period(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.set_figures("Shop", FIGURES, Figures::default());
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("3,985");
+    for figure in [
+        "Visitors 3,985, no earlier data",
+        "Visits 5,719, no earlier data",
+        "Views 12.7K, no earlier data",
+        "Bounce rate 37%, no earlier data",
+        "Visit duration 55s, no earlier data",
+    ] {
+        dashi.find(figure);
+    }
+}
+
+#[gpui_kit::test]
+fn a_visit_duration_is_not_a_percentage_of_no_time(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    // Every Visit of the Previous period had a single View.
+    let previous = Figures {
+        bounces: PREVIOUS_FIGURES.visits,
+        seconds: 0,
+        ..PREVIOUS_FIGURES
+    };
+    dashi.umami.set_figures("Shop", FIGURES, previous);
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("3,985");
+    dashi.find("Visit duration 55s, was 0s");
+    dashi.find("Bounce rate 37%, down 63 points");
+}
+
+#[gpui_kit::test]
+fn without_any_visit_bounce_rate_and_visit_duration_have_no_value(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi
+        .umami
+        .set_figures("Shop", Figures::default(), PREVIOUS_FIGURES);
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("Compared with the previous 7 days");
+    dashi.find("Visitors 0, down 100%");
+    dashi.find("Bounce rate, no value");
+    dashi.find("Visit duration, no value");
+    let dashes = dashi.texts().iter().filter(|text| *text == "–").count();
+    assert_eq!(dashes, 2);
+}
+
+#[gpui_kit::test]
+fn large_numbers_are_shortened(cx: &mut TestAppContext) {
+    for (views, shown) in [
+        (999, "999"),
+        (1_000, "1,000"),
+        (9_999, "9,999"),
+        (10_000, "10K"),
+        (12_940, "12.9K"),
+        (345_678, "345.7K"),
+        (999_949, "999.9K"),
+        (999_950, "1M"),
+        (1_234_567, "1.2M"),
+        (2_500_000_000, "2.5B"),
+    ] {
+        let mut dashi = home_with_two_websites(cx);
+        let figures = Figures { views, ..FIGURES };
+        dashi.umami.set_figures("Shop", figures, Figures::default());
+
+        dashi.click("Shop");
+
+        dashi.wait_for_text("3,985");
+        dashi.find(&format!("Views {shown}, no earlier data"));
+    }
+}
+
+#[gpui_kit::test]
+fn visit_durations_are_written_in_the_units_that_suit_them(cx: &mut TestAppContext) {
+    for (seconds, shown) in [
+        (59, "59s"),
+        (60, "1m 00s"),
+        (102, "1m 42s"),
+        (3_599, "59m 59s"),
+        (3_900, "1h 05m"),
+    ] {
+        let mut dashi = home_with_two_websites(cx);
+        let figures = Figures {
+            visitors: 1,
+            visits: 1,
+            seconds,
+            ..Figures::default()
+        };
+        dashi.umami.set_figures("Shop", figures, Figures::default());
+
+        dashi.click("Shop");
+
+        dashi.wait_for_text(shown);
+    }
+}
+
+#[gpui_kit::test]
+fn the_key_figures_show_that_they_load(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
+    dashi.umami.slow_down(Duration::from_millis(150));
+
+    dashi.click("Shop");
+
+    dashi.find("Loading the key figures");
+    assert!(dashi.shows("shop.example"));
+    dashi.wait_for_text("3,985");
+}
+
+#[gpui_kit::test]
+fn key_figures_that_fail_say_why_and_can_be_asked_again(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
+    dashi.umami.break_down(500);
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("Couldn’t load the key figures");
+    assert!(dashi.shows("The server answered with an error (500)."));
+    assert!(dashi.shows("shop.example"));
+
+    dashi.umami.recover();
+    dashi.press("tab");
+    dashi.press("tab");
+    assert_eq!(dashi.find("Try again").focused(), Some(true));
+    dashi.press("enter");
+    dashi.wait_for_text("3,985");
+    assert!(!dashi.shows("Couldn’t load the key figures"));
+
+    // The button that had the focus is gone: the shortcuts still work.
+    dashi.press("escape");
+    assert!(dashi.shows("Blog"));
+}
+
+#[gpui_kit::test]
+fn a_website_deleted_meanwhile_is_no_longer_available(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.delete_website("Shop");
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("This website is no longer available");
+}
+
+#[gpui_kit::test]
+fn a_revoked_api_key_is_not_taken_for_a_deleted_website(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.revoke_key();
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text("The server no longer accepts your API key.");
+    assert!(!dashi.shows("This website is no longer available"));
 }
 
 #[gpui_kit::test]

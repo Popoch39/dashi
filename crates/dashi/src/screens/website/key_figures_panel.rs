@@ -1,4 +1,4 @@
-//! The panel of the Key figures. It asks for them, and has its own loading state.
+//! The panel of the Key figures. It asks for them, and has its own loading and failure states.
 
 use std::sync::Arc;
 
@@ -12,10 +12,12 @@ use gpui_kit::{
 use umami::{Client, ComparedKeyFigures, Error, Period};
 
 use super::{
+    failure::Failure,
     figure::Figure,
     figure_cell::{self, figure_cell, loading_cell},
 };
 use crate::{
+    components::{Button, LoadFailure},
     environment::Environment,
     services::runtime_bridge::RuntimeBridge,
     theme::{
@@ -43,6 +45,7 @@ const CAPTION_HEIGHT: f32 = 17.;
 enum State {
     Loading,
     Loaded([Figure; COUNT as usize]),
+    Failed(Failure),
 }
 
 /// A cached view: it redraws when its figures change, and only then.
@@ -51,18 +54,19 @@ pub struct KeyFiguresPanel {
     website_id: String,
     state: State,
     /// The last request. A new one takes its place and cancels it.
-    _request: Task<()>,
+    request: Option<Task<()>>,
 }
 
 impl KeyFiguresPanel {
     pub fn new(client: Arc<Client>, website_id: String, cx: &mut Context<Self>) -> Self {
-        let request = Self::request(client.clone(), website_id.clone(), cx);
-        Self {
+        let mut panel = Self {
             client,
             website_id,
             state: State::Loading,
-            _request: request,
-        }
+            request: None,
+        };
+        panel.load(cx);
+        panel
     }
 
     /// As tall as its rows, which depend on the width of the window.
@@ -76,20 +80,35 @@ impl KeyFiguresPanel {
             .h(px(height))
     }
 
-    fn request(client: Arc<Client>, website_id: String, cx: &mut Context<Self>) -> Task<()> {
+    /// Asks for the figures up to now.
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let (client, website_id) = (self.client.clone(), self.website_id.clone());
         let period = Period::last_7_days(&Environment::now(cx));
-        RuntimeBridge::load(
+        self.state = State::Loading;
+        self.request = Some(RuntimeBridge::load(
             async move { client.key_figures(&website_id, &period).await },
             Self::receive,
             cx,
-        )
+        ));
+        cx.notify();
     }
 
     fn receive(&mut self, answer: Result<ComparedKeyFigures, Error>, cx: &mut Context<Self>) {
-        if let Ok(figures) = answer {
-            self.state = State::Loaded(Figure::all(&figures));
-            cx.notify();
+        self.state = match answer {
+            Ok(figures) => State::Loaded(Figure::all(&figures)),
+            Err(error) => State::Failed(Failure::new("Couldn’t load the key figures", &error)),
+        };
+        cx.notify();
+    }
+
+    fn failed(failure: &Failure, cx: &mut Context<Self>) -> AnyElement {
+        let message = LoadFailure::new(failure.title.clone(), failure.reason.clone());
+        if !failure.can_retry {
+            return message.into_any_element();
         }
+        let try_again = Button::outline("try-again", "Try again", cx)
+            .on_click(cx.listener(|panel, _, _, cx| panel.load(cx)));
+        message.action(try_again).into_any_element()
     }
 }
 
@@ -109,6 +128,7 @@ impl Render for KeyFiguresPanel {
             .child(match &self.state {
                 State::Loading => loading(columns, cx),
                 State::Loaded(figures) => loaded(figures, columns, cx),
+                State::Failed(failure) => Self::failed(failure, cx),
             })
     }
 }

@@ -58,6 +58,8 @@ enum Trouble {
     TeamsDown(u16),
     /// Every route redirects to another address.
     Moved(String),
+    /// The API key was revoked.
+    Revoked,
 }
 
 impl Umami {
@@ -123,6 +125,11 @@ impl Umami {
     /// Makes every route redirect to the same one under `url`.
     pub fn redirect_to(&self, url: String) {
         self.state().trouble = Some(Trouble::Moved(url));
+    }
+
+    /// Revokes the API key.
+    pub fn revoke_key(&self) {
+        self.state().trouble = Some(Trouble::Revoked);
     }
 
     /// Ends the trouble it was in.
@@ -225,6 +232,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
             return ResponseTemplate::new(308)
                 .insert_header("location", format!("{url}{path}").as_str());
         }
+        Some(Trouble::Revoked) => return answers::unauthorized(),
         _ => {}
     }
     if !answers::is_authorized(request) {

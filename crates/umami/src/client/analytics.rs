@@ -2,7 +2,10 @@
 
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{
+    Deserialize, Serialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 
 use crate::{Client, ComparedKeyFigures, Error, KeyFigures, Period};
 
@@ -47,11 +50,39 @@ impl Client {
         id: &str,
         period: &Period,
     ) -> Result<ComparedKeyFigures, Error> {
-        let path = format!("/api/websites/{id}/stats");
-        let stats: Stats = self.get(&path, &period.query()).await?;
+        let stats: Stats = self.get_of_website(id, "stats", &period.query()).await?;
         Ok(ComparedKeyFigures {
             current: stats.current.into(),
             previous: stats.comparison.into(),
         })
+    }
+
+    /// The answer of `route` for the Website `id`, with a refusal told apart from a Website that
+    /// is gone.
+    async fn get_of_website<T: DeserializeOwned>(
+        &self,
+        id: &str,
+        route: &str,
+        query: &[(&str, impl Serialize)],
+    ) -> Result<T, Error> {
+        match self
+            .get(&format!("/api/websites/{id}/{route}"), query)
+            .await
+        {
+            Err(Error::Unauthorized) => Err(self.reason_of_refusal().await),
+            answer => answer,
+        }
+    }
+
+    /// Umami refuses a Website that the user cannot see exactly as it refuses a wrong API key.
+    /// The list of Websites, which every valid key can read, settles which one it was.
+    async fn reason_of_refusal(&self) -> Error {
+        match self
+            .get::<IgnoredAny>("/api/websites", &[("pageSize", 1)])
+            .await
+        {
+            Ok(_) => Error::WebsiteUnavailable,
+            Err(error) => error,
+        }
     }
 }
