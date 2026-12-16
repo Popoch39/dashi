@@ -39,12 +39,12 @@ fn connection_form_over_http() {
 #[ignore = "draws pictures for people, with a GPU"]
 fn connection_form_redirected() {
     let mut studio = Studio::open();
-    studio
-        .umami
-        .redirect_to("https://a-long-name-for-analytics.internal.example.com/umami".to_owned());
+    let target = "https://a-long-name-for-analytics.internal.example.com/umami";
+    studio.umami.redirect_to(target.to_owned());
     studio.connect();
-    studio.wait_for("Connecting…");
-    studio.wait_for("Connect");
+    studio.wait_for(&format!(
+        "This address redirects to {target}. Check the URL."
+    ));
     studio.shoot("connection-form-redirected");
 }
 
