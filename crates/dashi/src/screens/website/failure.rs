@@ -39,6 +39,7 @@ fn reason(error: &Error) -> SharedString {
         Error::InvalidServerUrl
         | Error::WebsiteUnavailable
         | Error::Redirected { .. }
+        | Error::NotUmami { .. }
         | Error::Decode(_) => "The server no longer answers as Umami.".into(),
     }
 }

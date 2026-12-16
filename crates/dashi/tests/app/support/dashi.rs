@@ -148,6 +148,14 @@ impl Dashi {
         self.type_text(text);
     }
 
+    /// Types over what the field labelled `label` holds.
+    #[track_caller]
+    pub fn retype_in(&mut self, label: &str, text: &str) {
+        self.click(label);
+        self.press("secondary-a");
+        self.type_text(text);
+    }
+
     /// Types where the keyboard focus is.
     pub fn type_text(&mut self, text: &str) {
         self.cx.simulate_input(text);

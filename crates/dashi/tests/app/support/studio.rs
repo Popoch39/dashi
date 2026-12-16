@@ -54,6 +54,13 @@ impl Studio {
         }
     }
 
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.act(|window, cx| {
+            window.resize(size(px(width), px(height)));
+            window.bounds_changed(cx);
+        });
+    }
+
     /// Types where the keyboard focus is.
     pub fn type_text(&mut self, text: &str) {
         self.act(|window, cx| window.input(text, cx));
@@ -61,14 +68,6 @@ impl Studio {
 
     pub fn press(&mut self, key: &str) {
         self.act(|window, cx| window.press(key, cx));
-    }
-
-    /// Gives the window a size, in logical pixels.
-    pub fn resize(&mut self, width: f32, height: f32) {
-        self.act(|window, cx| {
-            window.resize(size(px(width), px(height)));
-            window.bounds_changed(cx);
-        });
     }
 
     /// Fills the Connection form and submits it, from the keyboard.

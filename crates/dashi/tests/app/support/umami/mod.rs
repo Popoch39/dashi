@@ -3,6 +3,7 @@
 
 mod answers;
 mod key_figures;
+mod stranger;
 mod teams;
 mod websites;
 
@@ -16,6 +17,7 @@ use tokio::runtime::{Builder, Runtime};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
 pub use key_figures::Figures;
+pub use stranger::Stranger;
 pub use teams::Role;
 use teams::{Team, TeamId};
 use websites::Website;
@@ -30,6 +32,8 @@ pub struct Umami {
 /// The versions whose answers differ.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Version {
+    /// Too old: it has no API keys, so it refuses any.
+    V2_19_0,
     /// The oldest supported one.
     V3_4_0,
     #[default]
@@ -60,6 +64,8 @@ enum Trouble {
     Moved(String),
     /// The API key was revoked.
     Revoked,
+    /// Something else answers at its address.
+    Replaced(Stranger),
 }
 
 impl Umami {
@@ -130,6 +136,11 @@ impl Umami {
     /// Revokes the API key.
     pub fn revoke_key(&self) {
         self.state().trouble = Some(Trouble::Revoked);
+    }
+
+    /// Puts something that is not Umami at its address.
+    pub fn replace_with(&self, stranger: Stranger) {
+        self.state().trouble = Some(Trouble::Replaced(stranger));
     }
 
     /// Ends the trouble it was in.
@@ -232,11 +243,12 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
             return ResponseTemplate::new(308)
                 .insert_header("location", format!("{url}{path}").as_str());
         }
-        Some(Trouble::Revoked) => return answers::unauthorized(),
+        Some(Trouble::Revoked) => return answers::unauthorized(state.version),
+        Some(Trouble::Replaced(stranger)) => return stranger.answer(),
         _ => {}
     }
-    if !answers::is_authorized(request) {
-        return answers::unauthorized();
+    if !answers::is_authorized(state.version, request) {
+        return answers::unauthorized(state.version);
     }
     let segments: Vec<_> = path.split('/').skip(1).collect();
     match segments.as_slice() {

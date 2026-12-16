@@ -1,6 +1,6 @@
 //! The address of a Server.
 
-use std::fmt;
+use std::{fmt, net::IpAddr};
 
 use reqwest::Url;
 
@@ -40,6 +40,25 @@ impl ServerUrl {
             Some(port) => format!("{host}:{port}"),
             None => host.to_owned(),
         }
+    }
+
+    /// Whether what is sent to it, the API key included, crosses a network unencrypted: over
+    /// http, unless the Server is on this machine.
+    pub fn is_exposed(&self) -> bool {
+        self.0.scheme() == "http" && !self.is_loopback()
+    }
+
+    fn is_loopback(&self) -> bool {
+        let host = self.0.host_str().unwrap_or_default();
+        // An IPv6 address is in brackets, and a full domain name may end with a dot.
+        let address = host.trim_start_matches('[').trim_end_matches(']');
+        address.parse().map_or_else(
+            |_| {
+                let name = host.trim_end_matches('.');
+                name == "localhost" || name.ends_with(".localhost")
+            },
+            |address: IpAddr| address.to_canonical().is_loopback(),
+        )
     }
 
     /// The address of `path`, such as `/api/websites`, on the Server. Umami redirects a path

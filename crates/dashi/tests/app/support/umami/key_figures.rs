@@ -38,7 +38,7 @@ pub fn of_website(state: &State, website: &str, request: &Request) -> ResponseTe
         return ResponseTemplate::new(400);
     }
     let Some(website) = state.websites.iter().find(|known| known.id() == website) else {
-        return answers::unauthorized();
+        return answers::unauthorized(state.version);
     };
     let mut figures = website.figures.json();
     figures["comparison"] = website.previous_figures.json();

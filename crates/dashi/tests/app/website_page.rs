@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::{TestAppContext, px};
 
-use crate::support::{Dashi, Figures};
+use crate::support::{Dashi, Figures, Stranger};
 
 /// What a real Umami counted on a Website over 7 days, and over the 7 before.
 const FIGURES: Figures = Figures {
@@ -299,6 +299,18 @@ fn a_revoked_api_key_is_not_taken_for_a_deleted_website(cx: &mut TestAppContext)
 
     dashi.wait_for_text("The server no longer accepts your API key.");
     assert!(!dashi.shows("This website is no longer available"));
+}
+
+#[gpui_kit::test]
+fn an_address_that_is_no_longer_umami_is_told_apart(cx: &mut TestAppContext) {
+    for stranger in Stranger::ALL {
+        let mut dashi = home_with_two_websites(cx);
+        dashi.umami.replace_with(stranger);
+
+        dashi.click("Shop");
+
+        dashi.wait_for_text("The server no longer answers as Umami.");
+    }
 }
 
 #[gpui_kit::test]
