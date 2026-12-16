@@ -10,8 +10,8 @@ use super::{Opening, OpeningEvent, State};
 use crate::{
     components::Button,
     screens::{
+        failure::Failure,
         home::{HEADER_GAP, loading_cards, title},
-        website::failure::Failure,
     },
     theme::metrics::PAGE_PADDING,
 };

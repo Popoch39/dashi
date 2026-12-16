@@ -58,10 +58,13 @@ pub struct RootView {
 impl RootView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let connections = Connections::global(cx);
+        let focus_handle = cx.focus_handle();
+        // The form, if it comes first, moves the focus to its field.
+        focus_handle.focus(window, cx);
         Self {
             _appearance: appearance::follow(window, cx),
             screen: Self::first_screen(window, cx),
-            focus_handle: cx.focus_handle(),
+            focus_handle,
             // A control can go away while it has the focus, such as the button of a failure.
             _focus_lost: cx.on_focus_lost(window, |root, window, cx| {
                 root.focus_handle.focus(window, cx);
@@ -80,7 +83,7 @@ impl RootView {
             let form = cx.new(|cx| ConnectionForm::new(None, window, cx));
             return Self::connection_form(form, window, cx);
         };
-        let opening = cx.new(|cx| Opening::new(server, cx));
+        let opening = cx.new(|cx| Opening::new(server, window, cx));
         let events = cx.subscribe_in(&opening, window, |root, _, event, window, cx| match event {
             OpeningEvent::Connected(connected) => root.show_home(connected, window, cx),
             OpeningEvent::FormNeeded => root.show_connection_form(ConnectionForm::new, window, cx),
@@ -201,12 +204,14 @@ impl RootView {
 
     /// When the screen shown refreshes, if it does.
     fn refresh_of_screen(&self, cx: &App) -> Option<Entity<Refresh>> {
-        let Screen::Home { home, website, .. } = &self.screen else {
-            return None;
-        };
-        let refresh = match website {
-            Some(OpenWebsite { page, .. }) => page.read(cx).refresh(),
-            None => home.read(cx).refresh(),
+        let refresh = match &self.screen {
+            Screen::Opening { opening, .. } => opening.read(cx).refresh(),
+            Screen::ConnectionForm { .. } => return None,
+            Screen::Home {
+                website: Some(OpenWebsite { page, .. }),
+                ..
+            } => page.read(cx).refresh(),
+            Screen::Home { home, .. } => home.read(cx).refresh(),
         };
         Some(refresh.clone())
     }

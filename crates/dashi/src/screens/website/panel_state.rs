@@ -3,7 +3,7 @@
 use gpui_kit::Context;
 use umami::Error;
 
-use super::{failure::Failure, period_choice::PeriodChoice};
+use super::{super::failure::Failure, period_choice::PeriodChoice};
 use crate::refresh::Outcome;
 
 pub enum PanelState<T> {

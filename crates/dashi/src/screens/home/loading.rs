@@ -29,8 +29,8 @@ pub struct Loading {
     /// The cards whose figures are still to ask for, from the top of the screen.
     waiting: VecDeque<Batch>,
     figures: [Option<Task<()>>; REQUESTS_AT_ONCE],
-    /// Whether a card shows older figures, as those asked for could not be loaded.
-    is_outdated: bool,
+    /// What the cards show of the figures asked for since the last refresh began.
+    outcome: Outcome,
 }
 
 impl Loading {
@@ -40,7 +40,15 @@ impl Loading {
             list: None,
             waiting: VecDeque::new(),
             figures: [const { None }; REQUESTS_AT_ONCE],
-            is_outdated: false,
+            outcome: Outcome::Fresh,
+        }
+    }
+
+    /// Counts cards whose figures could not be loaded. Older figures have to be told as such,
+    /// while a card without any says so itself.
+    fn add_failure(&mut self, failure: Outcome) {
+        if self.outcome != Outcome::Outdated {
+            self.outcome = failure;
         }
     }
 }
@@ -80,7 +88,7 @@ impl Home {
     pub(super) fn load_figures(&mut self, cx: &mut Context<Self>) {
         self.refresh
             .update(cx, |refresh, cx| refresh.begin(PART, cx));
-        self.loading.is_outdated = false;
+        self.loading.outcome = Outcome::Fresh;
         self.loading.waiting = self
             .cards
             .chunks(Client::TRENDS_PER_CALL)
@@ -93,9 +101,14 @@ impl Home {
     }
 
     /// Asks for the figures of the next cards that wait for them, then goes on in the same `slot`
-    /// until none is left.
+    /// until none is left, or the user leaves the window.
     fn load_next_batch(&mut self, slot: usize, cx: &mut Context<Self>) {
-        self.loading.figures[slot] = self.loading.waiting.pop_front().map(|batch| {
+        let batch = if self.refresh.read(cx).can_go_on() {
+            self.loading.waiting.pop_front()
+        } else {
+            None
+        };
+        self.loading.figures[slot] = batch.map(|batch| {
             let client = self.client.clone();
             let ids: Vec<_> = batch
                 .iter()
@@ -105,7 +118,9 @@ impl Home {
             ask_server(
                 async move { client.visitor_trends(&ids, &period).await },
                 move |home: &mut Self, trends, cx| {
-                    home.loading.is_outdated |= show_figures(&batch, &trends, cx);
+                    if let Some(failure) = show_figures(&batch, &trends, cx) {
+                        home.loading.add_failure(failure);
+                    }
                     home.load_next_batch(slot, cx);
                     home.settle_once_done(cx);
                 },
@@ -118,11 +133,10 @@ impl Home {
         if self.loading.figures.iter().any(Option::is_some) {
             return;
         }
-        // A card without any figures says so itself.
-        let outcome = if self.loading.is_outdated {
-            Outcome::Outdated
+        let outcome = if self.loading.waiting.is_empty() {
+            self.loading.outcome
         } else {
-            Outcome::Fresh
+            Outcome::Interrupted
         };
         self.settle(outcome, cx);
     }
@@ -134,16 +148,15 @@ impl Home {
 }
 
 /// Hands each card its figures. One whose Website the Server leaves out, as the user can no longer
-/// see it, has none to show. A failure leaves the cards as they are: returns whether one of them
-/// then shows older figures.
-fn show_figures(batch: &Batch, trends: &Trends, cx: &mut Context<Home>) -> bool {
-    let mut is_outdated = false;
+/// see it, has none to show. A failure leaves the cards as they are: returns what they show then.
+fn show_figures(batch: &Batch, trends: &Trends, cx: &mut Context<Home>) -> Option<Outcome> {
+    let mut failure = trends.is_err().then_some(Outcome::Failure);
     for card in batch {
         card.update(cx, |card, cx| match trends {
             Ok(trends) => card.show_figures(trends.get(&card.website().id), cx),
-            Err(_) if card.has_figures() => is_outdated = true,
+            Err(_) if card.has_figures() => failure = Some(Outcome::Outdated),
             Err(_) => card.show_figures(None, cx),
         });
     }
-    is_outdated
+    failure
 }

@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 use umami::{Client, Error, TrafficPoint, Unit};
 
-use super::{failure::Failure, panel_state::PanelState, period_choice::PeriodChoice};
+use super::{super::failure::Failure, panel_state::PanelState, period_choice::PeriodChoice};
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel, placeholder},
     connections::ask_server,

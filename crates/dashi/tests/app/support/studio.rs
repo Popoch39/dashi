@@ -52,12 +52,15 @@ impl Studio {
         });
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0]);
-        Self {
+        let mut studio = Self {
             cx,
             window,
             umami,
             machine,
-        }
+        };
+        // As in the tests, it opens inactive.
+        studio.act(|window, _| window.activate_window());
+        studio
     }
 
     pub fn resize(&mut self, width: f32, height: f32) {

@@ -398,6 +398,17 @@ fn an_address_that_is_no_longer_umami_is_told_apart(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_server_that_moved_says_where_to(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    let target = "https://elsewhere.example/umami";
+    dashi.umami.redirect_to(target.to_owned());
+
+    dashi.click("Shop");
+
+    dashi.wait_for_text(&format!("The server’s address redirects to {target}."));
+}
+
+#[gpui_kit::test]
 fn the_period_is_7_local_days_until_now(cx: &mut TestAppContext) {
     // The bounds in milliseconds, worked out with the `date` command.
     for (now, start, end, time_zone) in [

@@ -1,4 +1,4 @@
-//! Why a panel of the page has nothing to show, in the words of the user.
+//! Why a screen, or a part of one, has nothing to show, in the words of the user.
 
 use gpui_kit::{App, ClickEvent, SharedString, Window};
 use umami::Error;
@@ -54,9 +54,12 @@ fn reason(error: &Error) -> SharedString {
         // `ask_server` leads to the Connection form instead.
         Error::Unauthorized => "The server no longer accepts your API key.".into(),
         Error::Status { status } => format!("The server answered with an error ({status}).").into(),
+        Error::Redirected { location } => {
+            let target = location.as_deref().unwrap_or("another address");
+            format!("The server’s address redirects to {target}.").into()
+        }
         Error::InvalidServerUrl
         | Error::WebsiteUnavailable
-        | Error::Redirected { .. }
         | Error::NotUmami { .. }
         | Error::Decode(_) => "The server no longer answers as Umami.".into(),
     }

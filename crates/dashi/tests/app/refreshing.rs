@@ -40,8 +40,7 @@ fn the_page_of_a_website_refreshes_every_minute_and_home_does_not(cx: &mut TestA
 
         dashi.advance(SECOND);
         dashi.wait_for_text(&visitors.to_string());
-        // The top of the axis follows the Views.
-        dashi.wait_for_text(if views < 4_000 { "4,000" } else { "8,000" });
+        dashi.wait_for_text(axis_top(views));
 
         let mut asked = dashi.umami.requested_paths().split_off(before);
         asked.iter_mut().for_each(|path| {
@@ -117,11 +116,16 @@ fn home_waits_for_its_minute_when_the_user_comes_back_to_it_soon(cx: &mut TestAp
 
 #[gpui_kit::test]
 fn the_user_refreshes_at_any_time(cx: &mut TestAppContext) {
-    for open in [home, website] {
+    for (open, has_chart) in [(home as Open, false), (website, true)] {
         let mut dashi = open(cx);
-        for (visitors, key) in [(21, None), (22, Some("f5")), (23, Some("secondary-r"))] {
+        for (visitors, views, key) in [
+            (21, 2_601, None),
+            (22, 5_201, Some("f5")),
+            (23, 2_601, Some("secondary-r")),
+        ] {
             dashi.umami.set_visitors("Shop", visitors, &[1]);
             dashi.umami.set_figures("Shop", visits(visitors), visits(1));
+            dashi.umami.set_traffic("Shop", &[today(views)]);
 
             match key {
                 None => dashi.click("Refresh"),
@@ -129,6 +133,10 @@ fn the_user_refreshes_at_any_time(cx: &mut TestAppContext) {
             }
 
             dashi.wait_for_text(&visitors.to_string());
+            if has_chart {
+                // Until it is there too, the next refresh would be one too many.
+                dashi.wait_for_text(axis_top(views));
+            }
         }
     }
 }
@@ -231,6 +239,75 @@ fn a_failed_refresh_keeps_the_last_numbers_with_a_warning(cx: &mut TestAppContex
         assert!(dashi.shows(former), "without {route}");
         dashi.wait_for_text("Updated 16:19");
         assert!(!dashi.shows(WARNING), "without {route}");
+    }
+}
+
+#[gpui_kit::test]
+fn cards_that_never_had_figures_are_not_taken_for_an_update(cx: &mut TestAppContext) {
+    let mut dashi = Dashi::open(cx);
+    dashi.umami.add_website("Blog", "blog.example");
+    dashi.umami.set_visitors("Blog", 12, &[12]);
+    dashi.umami.break_charts(500);
+    dashi.connect();
+
+    dashi.wait_for_text("Figures unavailable");
+    assert!(!dashi.texts().iter().any(|text| text.contains("pdated ")));
+
+    dashi.umami.recover();
+    dashi.advance(MINUTE);
+    dashi.wait_for_text("12");
+    assert!(dashi.shows("Updated 16:18"));
+}
+
+#[gpui_kit::test]
+fn a_refresh_the_user_leaves_goes_no_further_and_starts_over_on_return(cx: &mut TestAppContext) {
+    let mut dashi = home(cx);
+    dashi.umami.slow_down(SLOW);
+    dashi.advance(MINUTE / 2);
+    dashi.press("f5");
+    dashi.umami.wait_for_requests("/api/websites", 2);
+
+    dashi.deactivate();
+    dashi.umami.set_visitors("Shop", 21, &[1]);
+    dashi.linger(2 * SLOW);
+
+    let figures = |dashi: &Dashi| dashi.umami.parameters_of("/charts").len();
+    assert_eq!(figures(&dashi), 1, "the figures wait for the user");
+    assert!(dashi.shows("Updated 16:17"), "neither updated nor failed");
+
+    // The data is half a minute old, but the refresh was not done.
+    dashi.umami.slow_down(Duration::ZERO);
+    dashi.activate();
+    dashi.wait_for_text("21");
+    assert_eq!(dashi.umami.parameters_of("/api/websites").len(), 3);
+    assert_eq!(figures(&dashi), 2);
+}
+
+#[gpui_kit::test]
+fn the_cards_left_without_figures_get_them_on_return(cx: &mut TestAppContext) {
+    let mut dashi = Dashi::open(cx);
+    for number in 1..=145 {
+        let name = format!("Website {number}");
+        dashi.umami.add_website(&name, None);
+        dashi.umami.set_visitors(&name, 1000 + number, &[1]);
+    }
+    dashi.make_room();
+    dashi.umami.slow_down_charts(SLOW);
+    dashi.connect();
+    dashi.wait_for_text("Website 1");
+    dashi.umami.wait_for_requests("/charts", 4);
+
+    dashi.deactivate();
+    dashi.wait_for_text("1,001");
+    dashi.linger(2 * SLOW);
+    assert_eq!(dashi.umami.parameters_of("/charts").len(), 4);
+    assert!(!dashi.texts().iter().any(|text| text.contains("pdated ")));
+
+    dashi.umami.slow_down_charts(Duration::ZERO);
+    dashi.activate();
+    dashi.wait_for_text("Updated 16:17");
+    for number in 1..=145 {
+        assert!(dashi.shows(&format!("1,{number:03}")), "{number}");
     }
 }
 
@@ -481,6 +558,12 @@ fn today(views: u64) -> DayCount {
         visitors: 1,
         views,
     }
+}
+
+/// The highest value beside the chart of a day with so many Views, which shows that the chart is
+/// there.
+fn axis_top(views: u64) -> &'static str {
+    if views < 4_000 { "4,000" } else { "8,000" }
 }
 
 /// On Home at 16:17, with the Websites Blog and Shop.

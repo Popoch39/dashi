@@ -12,7 +12,7 @@ use gpui_kit::{
 use umami::{Client, ComparedKeyFigures, Error};
 
 use super::{
-    failure::Failure,
+    super::failure::Failure,
     figure::Figure,
     figure_cell::{self, figure_cell, loading_cell},
     panel_state::PanelState,

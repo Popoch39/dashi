@@ -46,11 +46,13 @@ pub enum Outcome {
     Outdated,
     /// That there is nothing to show, and why.
     Failure,
+    /// Not all that was asked for: it stopped when the window went inactive.
+    Interrupted,
 }
 
 /// When one screen refreshes: every minute while it is shown in an active window, at once when it
-/// is back there with older data, and on request. A refresh that already began goes on when the
-/// user looks elsewhere.
+/// is back there with older data, and on request. A refresh that already began sends nothing more
+/// once the window is inactive: it starts over when the user is back.
 ///
 /// It notifies when its parts start to load, and when they are all done.
 pub struct Refresh {
@@ -105,12 +107,15 @@ impl Refresh {
 
     /// Says that `part` asked for its data, in place of what it was waiting for if anything.
     pub fn begin(&mut self, part: Part, cx: &mut Context<Self>) {
+        let was_loading = self.is_loading();
         match self.parts.iter_mut().find(|(name, _)| *name == part) {
             Some((_, outcome)) => *outcome = None,
             None => self.parts.push((part, None)),
         }
         self.timer = None;
-        cx.notify();
+        if !was_loading {
+            cx.notify();
+        }
     }
 
     /// Says what `part` shows now that its answer came.
@@ -123,16 +128,38 @@ impl Refresh {
         if self.is_loading() {
             return;
         }
-        self.conclude(cx);
-        if self.has_attention() {
-            self.schedule(INTERVAL, cx);
+        if self.is_interrupted() {
+            // The user may be back already.
+            self.follow_attention(cx);
+        } else {
+            self.conclude(cx);
+            if self.has_attention() {
+                self.schedule(INTERVAL, cx);
+            }
         }
         cx.notify();
+    }
+
+    /// Whether a part that loads may send one more request. The ones sent already may end, as
+    /// their answers still count.
+    pub fn can_go_on(&self) -> bool {
+        self.is_window_active
     }
 
     /// Whether a part of the screen waits for its data.
     pub fn is_loading(&self) -> bool {
         self.parts.iter().any(|(_, outcome)| outcome.is_none())
+    }
+
+    fn is_interrupted(&self) -> bool {
+        self.has(Outcome::Interrupted)
+    }
+
+    /// Whether `outcome` is the one of a part.
+    fn has(&self, outcome: Outcome) -> bool {
+        self.parts
+            .iter()
+            .any(|(_, settled)| *settled == Some(outcome))
     }
 
     /// When everything on screen was last up to date, if it ever was.
@@ -148,14 +175,9 @@ impl Refresh {
     /// Draws the conclusions of the outcomes of every part. A part with nothing to show says so
     /// itself, so it takes nothing from the others.
     fn conclude(&mut self, cx: &App) {
-        let has = |wanted| {
-            self.parts
-                .iter()
-                .any(|(_, outcome)| *outcome == Some(wanted))
-        };
-        self.has_failed = has(Outcome::Outdated);
+        self.has_failed = self.has(Outcome::Outdated);
         if !self.has_failed {
-            self.updated_at = has(Outcome::Fresh).then(|| Environment::now(cx));
+            self.updated_at = self.has(Outcome::Fresh).then(|| Environment::now(cx));
         }
     }
 
@@ -178,7 +200,7 @@ impl Refresh {
     /// How long until the data is too old. By the time of day, which goes on while the computer
     /// sleeps.
     fn time_left(&self, cx: &App) -> Duration {
-        let Some(updated_at) = &self.updated_at else {
+        let Some(updated_at) = self.updated_at.as_ref().filter(|_| !self.is_interrupted()) else {
             return Duration::ZERO;
         };
         let age = Environment::now(cx).duration_since(updated_at);

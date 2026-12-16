@@ -1,7 +1,6 @@
 //! The page of a Website.
 
 mod back_button;
-pub mod failure;
 mod figure;
 mod figure_cell;
 mod key_figures_panel;
