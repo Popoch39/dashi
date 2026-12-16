@@ -5,6 +5,8 @@ use jiff::civil::DateTime;
 /// How much time each point of a Period covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
+    /// An hour on the clocks of the user. One that they repeat counts once.
+    Hour,
     /// A calendar day in the time zone of the user, whatever the hours it has.
     Day,
 }
@@ -13,6 +15,7 @@ impl Unit {
     /// What Umami calls it.
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Self::Hour => "hour",
             Self::Day => "day",
         }
     }

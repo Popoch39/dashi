@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::{DayCount, Figures, Machine, Role, Studio, Umami, Version};
+use crate::support::{DayCount, Figures, HourCount, Machine, Role, Studio, Umami, Version};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -171,7 +171,8 @@ fn website() {
     studio.press("enter");
     studio.shoot("website-loading");
     studio.wait_for("Try again");
-    studio.press("tab");
+    // Both panels have one: the first comes after the way back and the Periods.
+    studio.tab_to("7 days");
     studio.press("tab");
     studio.shoot("website-failed");
     studio.resize(400., 800.);
@@ -211,6 +212,78 @@ fn website_chart() {
     studio.shoot("website-chart-loading");
     studio.wait_for("Try again");
     studio.shoot("website-chart-failed");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn website_periods() {
+    const HOURS: &str = "Visitors and Views hour by hour";
+    let figures = Figures {
+        views: 1_940,
+        visitors: 612,
+        visits: 705,
+        bounces: 300,
+        seconds: 71_000,
+    };
+    let mut studio = Studio::open();
+    studio.umami.add_website(
+        "The Long Winding Journal of Small Mountain Railways",
+        "small-mountain-railways.journal.example",
+    );
+    let name = "The Long Winding Journal of Small Mountain Railways";
+    studio.umami.set_figures(name, figures, figures);
+    studio.umami.set_traffic(name, &traffic());
+    studio.umami.set_hourly_traffic(name, &hourly_traffic());
+    studio.connect();
+    studio.wait_for(name);
+    studio.tab_to(name);
+    studio.press("enter");
+    studio.wait_for("Wed 16");
+    studio.tab_to("7 days");
+    studio.shoot("website-period-focused");
+
+    studio.umami.slow_down(Duration::from_secs(1));
+    studio.press("left");
+    studio.shoot("website-period-awaited");
+    studio.wait_for("16:00");
+    studio.wait_for("Compared with the previous 24 hours");
+    studio.hover_at(HOURS, 0.6, 0.3);
+    studio.shoot("website-24-hours");
+    studio.resize(400., 900.);
+    studio.hover_at(HOURS, 0.6, 0.3);
+    studio.shoot("website-24-hours-narrow");
+
+    studio.umami.slow_down(Duration::ZERO);
+    studio.press("left");
+    studio.wait_for("Dec 16");
+    studio.shoot("website-30-days-narrow");
+    studio.resize(1200., 800.);
+    studio.hover("24 hours");
+    studio.shoot("website-30-days");
+}
+
+/// A day with a quiet night.
+fn hourly_traffic() -> [HourCount; 13] {
+    [
+        ("2026-12-15T17", 41, 120),
+        ("2026-12-15T18", 38, 97),
+        ("2026-12-15T19", 30, 81),
+        ("2026-12-15T20", 22, 60),
+        ("2026-12-15T22", 9, 21),
+        ("2026-12-16T07", 12, 30),
+        ("2026-12-16T08", 35, 88),
+        ("2026-12-16T09", 61, 170),
+        ("2026-12-16T10", 72, 214),
+        ("2026-12-16T11", 66, 190),
+        ("2026-12-16T13", 58, 141),
+        ("2026-12-16T15", 80, 231),
+        ("2026-12-16T16", 19, 44),
+    ]
+    .map(|(hour, visitors, views)| HourCount {
+        hour,
+        visitors,
+        views,
+    })
 }
 
 /// A week with a day without traffic.

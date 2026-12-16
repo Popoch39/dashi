@@ -26,6 +26,11 @@ const ENTRANCE: Duration = Duration::from_millis(200);
 /// The slowest change: a part of a screen that comes in, and gpui-kit's larger motions.
 pub const SLOW: Duration = Duration::from_millis(260);
 
+/// How opaque content is while its successor is awaited.
+const DIMMED: f32 = 0.5;
+/// How long a successor takes before its wait shows: most come sooner.
+const DIM_DELAY: Duration = Duration::from_millis(150);
+
 /// One breath of what stands for something that loads.
 const PULSE: Duration = Duration::from_millis(1400);
 /// 30 a second: the opacity moves too little for anyone to see more.
@@ -92,6 +97,18 @@ where
     transition(id, target, policy, window, cx)
 }
 
+/// Slides a part of a control to `place`, in logical pixels. The same as [`ease_control`], but
+/// slower, as it goes further.
+pub fn ease_slide(
+    id: impl Into<TransitionId>,
+    place: f32,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let policy = Transition::new(SLOW).easing(EASE);
+    transition(id, place, policy, window, cx)
+}
+
 /// Fades `element` in, when it takes the place of something else. Keyed by `id` as [`rise_in`].
 pub fn fade_in<E>(element: E, id: impl Into<ElementId>) -> AnimationElement<E>
 where
@@ -102,6 +119,30 @@ where
         Animation::new(ENTRANCE).with_easing(|progress| EASE.sample(progress)),
         |element, delta| element.opacity(delta),
     )
+}
+
+/// Shows content that is replaced from time to time: whole, or dimmed while it is `outdated` and
+/// its successor is awaited. The successor, under an `id` of its own, comes in from there, so that
+/// the place is never empty.
+pub fn successive<E>(element: E, id: impl Into<ElementId>, is_outdated: bool) -> AnimationElement<E>
+where
+    E: IntoElement + Styled + 'static,
+{
+    let id = id.into();
+    let ease = |duration| Animation::new(duration).with_easing(|progress| EASE.sample(progress));
+    if is_outdated {
+        // A single step, so that nothing is drawn again while it waits.
+        let wait = Animation::new(DIM_DELAY).with_steps(1);
+        let stages = vec![wait, ease(CONTROL)];
+        element.with_animations((id, "outdated"), stages, |element, stage, delta| {
+            let dimmed = if stage == 0 { 0. } else { delta };
+            element.opacity(1. - (1. - DIMMED) * dimmed)
+        })
+    } else {
+        element.with_animation(id, ease(ENTRANCE), |element, delta| {
+            element.opacity(DIMMED + (1. - DIMMED) * delta)
+        })
+    }
 }
 
 /// Makes `element` breathe while what it stands for loads. It redraws the current view until it

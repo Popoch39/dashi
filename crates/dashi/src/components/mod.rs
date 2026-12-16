@@ -10,6 +10,7 @@ mod panel;
 mod placeholder;
 mod pointer_state;
 mod reveal;
+mod segmented;
 mod sparkline;
 mod text_field;
 
@@ -23,5 +24,6 @@ pub use panel::{PANEL_FRAME_HEIGHT, panel};
 pub use placeholder::{placeholder, wide_placeholder};
 pub use pointer_state::PointerState;
 pub use reveal::reveal;
+pub use segmented::Segmented;
 pub use sparkline::Sparkline;
 pub use text_field::{Note, TextField};

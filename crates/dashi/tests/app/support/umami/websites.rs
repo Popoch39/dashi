@@ -4,7 +4,11 @@ use serde_json::{Value, json};
 use wiremock::{Request, ResponseTemplate};
 
 use super::{
-    State, answers, charts::Visitors, key_figures::Figures, teams::TeamId, traffic::DayCount,
+    State, answers,
+    charts::Visitors,
+    key_figures::Figures,
+    teams::TeamId,
+    traffic::{DayCount, HourCount},
 };
 
 pub struct Website {
@@ -17,6 +21,7 @@ pub struct Website {
     pub figures: Figures,
     pub previous_figures: Figures,
     pub traffic: Vec<DayCount>,
+    pub hourly_traffic: Vec<HourCount>,
 }
 
 impl Website {
@@ -31,6 +36,7 @@ impl Website {
             figures: Figures::default(),
             previous_figures: Figures::default(),
             traffic: Vec::new(),
+            hourly_traffic: Vec::new(),
         }
     }
 
