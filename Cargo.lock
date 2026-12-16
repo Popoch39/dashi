@@ -1415,6 +1415,7 @@ dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
  "keyring",
+ "serde",
  "serde_json",
  "tokio",
  "umami",

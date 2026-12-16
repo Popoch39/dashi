@@ -1,8 +1,8 @@
 //! How a card looks.
 
 use gpui_kit::{
-    AnyElement, App, Context, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
+    AnyElement, App, Context, Div, ElementId, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, Role, StatefulInteractiveElement as _, Styled as _,
     TestSupportExt as _, Window,
     assets::IconName,
     component::{Icon, h_flex, label::Label, v_flex},
@@ -114,27 +114,51 @@ impl WebsiteCard {
     }
 
     fn figures(&self, window: &Window, cx: &App) -> AnyElement {
-        let row = h_flex()
-            .flex_none()
-            .w_full()
-            .h(px(FIGURES_HEIGHT))
-            .items_end()
-            .gap(px(FIGURES_GAP));
         match &self.figures {
-            Figures::Loading => {
-                let row = row
-                    .child(number_placeholder(cx))
-                    .child(wide_placeholder(CURVE_HEIGHT, cx));
-                pulse(row, "pulse").into_any_element()
-            }
-            Figures::Ready(figures) => row
+            Figures::Loading => pulse(figures_placeholder(cx), "pulse").into_any_element(),
+            Figures::Ready(figures) => figures_row()
                 .opacity(figures.entrance.progress(window, cx))
                 .child(visitors(figures, cx))
                 .child(curve(figures, cx))
                 .into_any_element(),
-            Figures::Unavailable => row.child(unavailable(cx)).into_any_element(),
+            Figures::Unavailable => figures_row().child(unavailable(cx)).into_any_element(),
         }
     }
+}
+
+/// A card whose Website is not known yet.
+pub fn loading_card(cx: &App) -> impl IntoElement + use<> {
+    let palette = Palette::of(cx);
+    v_flex()
+        .h(px(WebsiteCard::HEIGHT))
+        .justify_between()
+        .p(px(PADDING))
+        .rounded(px(RADIUS_PANEL))
+        .border_1()
+        .border_color(rgb(palette.border))
+        .bg(rgb(palette.surface))
+        .child(
+            v_flex()
+                .gap(px(8.))
+                .child(placeholder(140., 14., cx))
+                .child(placeholder(100., 10., cx)),
+        )
+        .child(figures_placeholder(cx))
+}
+
+fn figures_row() -> Div {
+    h_flex()
+        .flex_none()
+        .w_full()
+        .h(px(FIGURES_HEIGHT))
+        .items_end()
+        .gap(px(FIGURES_GAP))
+}
+
+fn figures_placeholder(cx: &App) -> Div {
+    figures_row()
+        .child(number_placeholder(cx))
+        .child(wide_placeholder(CURVE_HEIGHT, cx))
 }
 
 fn number_placeholder(cx: &App) -> impl IntoElement + use<> {

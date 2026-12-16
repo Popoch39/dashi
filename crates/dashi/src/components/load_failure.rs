@@ -5,8 +5,9 @@ use gpui_kit::{
     App, FontWeight, IntoElement, ParentElement as _, RenderOnce, SharedString, Styled as _,
     Window,
     assets::IconName,
-    component::{Icon, label::Label, v_flex},
-    div, px, rgb,
+    component::{Icon, h_flex, label::Label, v_flex},
+    prelude::FluentBuilder as _,
+    px, rgb,
 };
 
 use super::Button;
@@ -21,7 +22,7 @@ const BUTTON_GAP: f32 = 8.;
 pub struct LoadFailure {
     title: SharedString,
     reason: SharedString,
-    action: Option<Button>,
+    actions: Vec<Button>,
 }
 
 impl LoadFailure {
@@ -29,13 +30,13 @@ impl LoadFailure {
         Self {
             title: title.into(),
             reason: reason.into(),
-            action: None,
+            actions: Vec::new(),
         }
     }
 
-    /// The button that may help.
+    /// A button that may help, after the ones before it.
     pub fn action(mut self, action: Button) -> Self {
-        self.action = Some(action);
+        self.actions.push(action);
         self
     }
 }
@@ -65,10 +66,16 @@ impl RenderOnce for LoadFailure {
                     .small_text()
                     .text_color(rgb(palette.text_muted)),
             )
-            .children(
-                self.action
-                    .map(|action| div().flex_none().mt(px(BUTTON_GAP)).child(action)),
-            );
+            .when(!self.actions.is_empty(), |content| {
+                let actions = h_flex()
+                    .flex_none()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(px(BUTTON_GAP))
+                    .mt(px(BUTTON_GAP))
+                    .children(self.actions);
+                content.child(actions)
+            });
         fade_in(content, "load-failure")
     }
 }

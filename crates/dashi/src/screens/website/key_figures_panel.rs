@@ -18,8 +18,8 @@ use super::{
 };
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel},
+    connections::ask_server,
     environment::Environment,
-    services::runtime_bridge::RuntimeBridge,
     theme::{
         motion::{fade_in, pulse},
         palette::Palette,
@@ -81,7 +81,7 @@ impl KeyFiguresPanel {
         let (client, website_id) = (self.client.clone(), self.website_id.clone());
         let period = Period::last_7_days(&Environment::now(cx));
         self.state = State::Loading;
-        self.request = Some(RuntimeBridge::load(
+        self.request = Some(ask_server(
             async move { client.key_figures(&website_id, &period).await },
             Self::receive,
             cx,

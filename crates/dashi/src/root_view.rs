@@ -4,21 +4,28 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Styled as _, Subscription, Window, div,
+    ParentElement as _, Render, Styled as _, Subscription, Window, component::WindowExt as _, div,
     prelude::FluentBuilder as _, rgb,
 };
-use umami::{Client, Website};
+use umami::{Client, ServerUrl, Website};
 
 use crate::{
+    connections::{ConnectionEvent, Connections},
+    preferences::Preferences,
     screens::{
         connection_form::{Connected, ConnectionForm},
         home::{Home, HomeEvent},
+        opening::{Opening, OpeningEvent},
         website::{self, GoBack, WebsitePage},
     },
     theme::{motion::rise_in, palette::Palette},
 };
 
 enum Screen {
+    Opening {
+        opening: Entity<Opening>,
+        _events: Subscription,
+    },
     ConnectionForm {
         form: Entity<ConnectionForm>,
         _connected: Subscription,
@@ -42,22 +49,85 @@ pub struct RootView {
     /// Holds the keyboard focus when nothing in the screen does, so that shortcuts still work.
     focus_handle: FocusHandle,
     _focus_lost: Subscription,
+    _connection_events: Subscription,
 }
 
 impl RootView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let connections = Connections::global(cx);
         Self {
-            screen: Self::connection_form(window, cx),
+            screen: Self::first_screen(window, cx),
             focus_handle: cx.focus_handle(),
             // A control can go away while it has the focus, such as the button of a failure.
             _focus_lost: cx.on_focus_lost(window, |root, window, cx| {
                 root.focus_handle.focus(window, cx);
             }),
+            _connection_events: cx.subscribe_in(
+                &connections,
+                window,
+                |root, _, event, window, cx| root.on_connection_event(event, window, cx),
+            ),
         }
     }
 
-    fn connection_form(window: &mut Window, cx: &mut Context<Self>) -> Screen {
-        let form = cx.new(|cx| ConnectionForm::new(window, cx));
+    /// The Websites when a Connection is remembered, else the form to make one.
+    fn first_screen(window: &mut Window, cx: &mut Context<Self>) -> Screen {
+        let Some(server) = Preferences::server(cx) else {
+            let form = cx.new(|cx| ConnectionForm::new(None, window, cx));
+            return Self::connection_form(form, window, cx);
+        };
+        let opening = cx.new(|cx| Opening::new(server, cx));
+        let events = cx.subscribe_in(&opening, window, |root, _, event, window, cx| match event {
+            OpeningEvent::Connected(connected) => root.show_home(connected, window, cx),
+            OpeningEvent::FormNeeded => root.show_connection_form(ConnectionForm::new, window, cx),
+        });
+        Screen::Opening {
+            opening,
+            _events: events,
+        }
+    }
+
+    fn on_connection_event(
+        &mut self,
+        event: &ConnectionEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            // Several requests can be refused at once: the first one led to the form.
+            ConnectionEvent::KeyRefused
+                if !matches!(self.screen, Screen::ConnectionForm { .. }) =>
+            {
+                self.show_connection_form(ConnectionForm::after_refusal, window, cx);
+            }
+            ConnectionEvent::Forgotten => {
+                self.show_connection_form(ConnectionForm::new, window, cx);
+            }
+            // The form tells the rest.
+            ConnectionEvent::KeyRefused | ConnectionEvent::KeyNotErased => {}
+        }
+    }
+
+    /// Shows the form that `create` makes, filled in with the Server of the saved Connection.
+    fn show_connection_form(
+        &mut self,
+        create: fn(Option<&ServerUrl>, &mut Window, &mut Context<ConnectionForm>) -> ConnectionForm,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A dialog about the screen that goes away. It would also take the focus back.
+        window.close_all_dialogs(cx);
+        let server = Preferences::server(cx);
+        let form = cx.new(|cx| create(server.as_ref(), window, cx));
+        self.screen = Self::connection_form(form, window, cx);
+        cx.notify();
+    }
+
+    fn connection_form(
+        form: Entity<ConnectionForm>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Screen {
         let connected = cx.subscribe_in(&form, window, |root, _, event: &Connected, window, cx| {
             root.show_home(event, window, cx);
         });
@@ -131,6 +201,10 @@ impl Render for RootView {
         let screen = div().size_full();
         // Each screen rises in when it replaces another.
         let screen = match &self.screen {
+            Screen::Opening { opening, .. } => rise_in(
+                screen.child(opening.clone().cached(Opening::layout())),
+                "opening",
+            ),
             Screen::ConnectionForm { form, .. } => rise_in(
                 screen.child(form.clone().cached(ConnectionForm::layout())),
                 "connection-form",

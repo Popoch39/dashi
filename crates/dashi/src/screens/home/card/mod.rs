@@ -2,6 +2,8 @@
 
 mod view;
 
+pub use view::loading_card;
+
 use std::{rc::Rc, time::Duration};
 
 use gpui_kit::{

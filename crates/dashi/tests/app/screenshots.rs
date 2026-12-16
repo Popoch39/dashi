@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::{DayCount, Figures, Role, Studio, Umami, Version};
+use crate::support::{DayCount, Figures, Machine, Role, Studio, Umami, Version};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -58,8 +58,7 @@ fn home() {
     studio.hover("Café Lumière");
     studio.shoot("home");
 
-    studio.press("tab");
-    studio.press("tab");
+    studio.tab_to("Café Lumière");
     studio.shoot("home-focused");
 
     studio.resize(640., 800.);
@@ -147,7 +146,7 @@ fn website() {
     studio.umami.set_traffic("Atlas Docs", &traffic());
     studio.connect();
     studio.wait_for("Atlas Docs");
-    studio.press("tab");
+    studio.tab_to("Atlas Docs");
     studio.press("enter");
     studio.wait_for("3,315");
     studio.wait_for("Wed 16");
@@ -187,7 +186,7 @@ fn website_chart() {
     studio.umami.set_traffic("Atlas Docs", &traffic());
     studio.connect();
     studio.wait_for("Atlas Docs");
-    studio.press("tab");
+    studio.tab_to("Atlas Docs");
     studio.press("enter");
     studio.wait_for("Wed 16");
     for (name, width, across) in [
@@ -229,4 +228,77 @@ fn traffic() -> [DayCount; 6] {
         visitors,
         views,
     })
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn opening() {
+    let umami = Umami::start();
+    add_websites(&umami);
+    umami.slow_down(Duration::from_secs(1));
+    umami.break_down(503);
+    let machine = Machine::remembering(&umami.url(), Umami::API_KEY);
+    let mut studio = Studio::open_on(machine, umami);
+    studio.wait_for("Loading your websites");
+    studio.shoot("opening");
+
+    studio.wait_for("Try again");
+    studio.tab_to("Try again");
+    studio.shoot("opening-failed");
+    studio.resize(400., 480.);
+    studio.shoot("opening-failed-smallest");
+
+    studio.umami.revoke_key();
+    studio.press("enter");
+    studio.wait_for("The server no longer accepts your API key. Paste a new one to reconnect.");
+    studio.resize(1200., 800.);
+    studio.shoot("connection-form-key-revoked");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn disconnecting() {
+    let umami = Umami::start();
+    add_websites(&umami);
+    let machine = Machine::remembering(&umami.url(), Umami::API_KEY);
+    let mut studio = Studio::open_on(machine, umami);
+    studio.wait_for("Figures unavailable");
+    studio.tab_to("More");
+    studio.shoot("home-menu-focused");
+    studio.press("enter");
+    studio.press("down");
+    studio.shoot("home-menu");
+    studio.press("enter");
+    studio.shoot("disconnecting");
+    studio.resize(400., 480.);
+    studio.shoot("disconnecting-smallest");
+    studio.resize(1200., 800.);
+
+    studio.machine.keyring.protect();
+    studio.tab_to("Disconnect");
+    studio.shoot("disconnecting-confirm-focused");
+    studio.press("enter");
+    studio.wait_for("Connect");
+    studio.shoot("connection-form-key-not-erased");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn without_keyring() {
+    let umami = Umami::start();
+    add_websites(&umami);
+    let machine = Machine::remembering(&umami.url(), Umami::API_KEY);
+    machine.keyring.remove();
+    let mut studio = Studio::open_on(machine, umami);
+    studio.wait_for("Connect");
+    studio.shoot("connection-form-without-keyring");
+
+    studio.type_text(Umami::API_KEY);
+    studio.press("enter");
+    studio.wait_for("Dismiss");
+    studio.wait_for("Figures unavailable");
+    studio.hover("Dismiss");
+    studio.shoot("home-without-keyring");
+    studio.resize(400., 800.);
+    studio.shoot("home-without-keyring-narrow");
 }

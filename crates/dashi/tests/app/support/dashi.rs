@@ -21,7 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 pub struct Dashi {
     cx: VisualTestContext,
     pub umami: Umami,
-    _machine: Machine,
+    pub machine: Machine,
 }
 
 impl Dashi {
@@ -36,7 +36,18 @@ impl Dashi {
         Self::open_on(Machine::starting_at(time), cx)
     }
 
-    fn open_on(machine: Machine, cx: &mut TestAppContext) -> Self {
+    /// Starts the app on `machine`.
+    pub fn open_on(machine: Machine, cx: &mut TestAppContext) -> Self {
+        Self::launch(machine, Umami::start(), cx)
+    }
+
+    /// Quits the app, then starts it again on the same machine, with the same Umami.
+    pub fn relaunch(self) -> Self {
+        self.cx.quit();
+        Self::launch(self.machine, self.umami, &self.cx)
+    }
+
+    fn launch(machine: Machine, umami: Umami, cx: &TestAppContext) -> Self {
         // Answers come from the threads of the network runtime, which the test scheduler takes
         // for a mistake unless it may park.
         cx.executor().allow_parking();
@@ -53,8 +64,8 @@ impl Dashi {
         let window: AnyWindowHandle = cx.windows()[0];
         let mut dashi = Self {
             cx: VisualTestContext::from_window(window, cx),
-            umami: Umami::start(),
-            _machine: machine,
+            umami,
+            machine,
         };
         // Test windows open inactive, whatever their options say.
         dashi.cx.update(|window, _| window.activate_window());
@@ -169,6 +180,28 @@ impl Dashi {
         self.cx
             .update(|window, cx| TestWindowExt::press(window, key, cx));
         self.cx.run_until_parked();
+    }
+
+    /// Whether a control or a dialog labelled `label` is on screen.
+    pub fn has(&mut self, label: &str) -> bool {
+        self.cx
+            .update(|window, _| window.elements())
+            .iter()
+            .any(|element| element.label() == Some(label) && element.visible())
+    }
+
+    /// Moves the keyboard focus to the control labelled `label`, one step at a time.
+    #[track_caller]
+    pub fn tab_to(&mut self, label: &str) {
+        /// More controls than any screen of the tests has.
+        const STEPS: usize = 20;
+        for _ in 0..STEPS {
+            if self.find(label).focused() == Some(true) {
+                return;
+            }
+            self.press("tab");
+        }
+        panic!("the keyboard does not reach {label:?}");
     }
 
     /// Focuses the field labelled `label` by clicking it, then types.

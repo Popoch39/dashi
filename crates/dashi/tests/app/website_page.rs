@@ -41,8 +41,7 @@ fn a_website_opens_by_click_and_the_button_goes_back(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_website_opens_and_closes_from_the_keyboard(cx: &mut TestAppContext) {
     let mut dashi = home_with_two_websites(cx);
-    dashi.press("tab");
-    dashi.press("tab");
+    dashi.tab_to("Shop");
 
     for (open, back) in [("enter", "escape"), ("space", "alt-left")] {
         // Back on Home, the focus is where it was: opening again needs no new tab.
@@ -83,7 +82,7 @@ fn a_card_opens_its_website_whatever_became_of_its_figures(cx: &mut TestAppConte
             if open == "click" {
                 dashi.click("Shop");
             } else {
-                dashi.press("tab");
+                dashi.tab_to("Shop");
                 dashi.press(open);
             }
 
@@ -122,6 +121,8 @@ fn going_back_finds_the_card_again_in_a_window_resized_meanwhile(cx: &mut TestAp
         }
         dashi.connect();
         dashi.wait_for_text("Website 10");
+        // The menu comes before the cards.
+        dashi.press("tab");
         for _ in 10..=40 {
             dashi.press("tab");
         }
@@ -381,7 +382,7 @@ fn a_revoked_api_key_is_not_taken_for_a_deleted_website(cx: &mut TestAppContext)
 
     dashi.click("Shop");
 
-    dashi.wait_for_text("The server no longer accepts your API key.");
+    dashi.wait_for_text("The server no longer accepts your API key. Paste a new one to reconnect.");
     assert!(!dashi.shows("This website is no longer available"));
 }
 

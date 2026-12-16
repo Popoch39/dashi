@@ -20,9 +20,9 @@ use umami::{Client, Error, Period, TrafficPoint, Unit};
 use super::failure::Failure;
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel, placeholder},
+    connections::ask_server,
     environment::Environment,
     format,
-    services::runtime_bridge::RuntimeBridge,
     theme::{
         motion::{fade_in, pulse},
         palette::Palette,
@@ -88,9 +88,9 @@ impl TrafficPanel {
         let period = Period::last_7_days(&Environment::now(cx));
         let unit = period.unit();
         self.state = State::Loading;
-        self.request = Some(RuntimeBridge::load(
+        self.request = Some(ask_server(
             async move { client.traffic(&website_id, &period).await },
-            move |panel, answer, cx| panel.receive(answer, unit, cx),
+            move |panel: &mut Self, answer, cx| panel.receive(answer, unit, cx),
             cx,
         ));
         cx.notify();

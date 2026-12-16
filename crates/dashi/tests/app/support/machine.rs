@@ -1,6 +1,6 @@
 //! The machine the app believes it runs on.
 
-use std::sync::Arc;
+use std::{fs, path::PathBuf, sync::Arc};
 
 use dashi::environment::Environment;
 use gpui_kit::BackgroundExecutor;
@@ -15,7 +15,7 @@ const START: &str = "2026-12-16T16:17:00+01:00[Europe/Paris]";
 pub struct Machine {
     start: ZonedDateTime,
     preferences: TestFolder,
-    keyring: Arc<MemoryKeyring>,
+    pub keyring: Arc<MemoryKeyring>,
 }
 
 impl Machine {
@@ -29,8 +29,40 @@ impl Machine {
         Self {
             start: start.parse().expect("a valid date"),
             preferences: TestFolder::new(),
-            keyring: Arc::default(),
+            keyring: Arc::new(MemoryKeyring::new()),
         }
+    }
+
+    /// A machine without a keyring, where Dashi never ran.
+    pub fn without_keyring() -> Self {
+        let machine = Self::new();
+        machine.keyring.remove();
+        machine
+    }
+
+    /// A machine where Dashi remembers the Connection to `server`, with `api_key`.
+    pub fn remembering(server: &str, api_key: &str) -> Self {
+        let machine = Self::new();
+        let preferences = format!(r#"{{"connections": [{{"server_url": "{server}"}}]}}"#);
+        fs::write(machine.preferences_file(), preferences).expect("the folder is writable");
+        machine.keyring.insert(server, api_key);
+        machine
+    }
+
+    /// The file of the preferences.
+    pub fn preferences_file(&self) -> PathBuf {
+        self.preferences.path().join("preferences.json")
+    }
+
+    /// The content of every file the app wrote.
+    pub fn written_files(&self) -> Vec<String> {
+        fs::read_dir(self.preferences.path())
+            .expect("the folder of the preferences is readable")
+            .map(|entry| {
+                let file = entry.expect("the folder is readable").path();
+                String::from_utf8_lossy(&fs::read(file).expect("the file is readable")).into_owned()
+            })
+            .collect()
     }
 
     /// One clock: moving the one of `executor` moves the timers of the app and its time of day

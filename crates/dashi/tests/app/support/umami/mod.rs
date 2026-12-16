@@ -12,7 +12,8 @@ mod websites;
 use std::{
     collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 
 use tokio::runtime::{Builder, Runtime};
@@ -25,6 +26,9 @@ pub use teams::Role;
 use teams::{Team, TeamId};
 pub use traffic::DayCount;
 use websites::Website;
+
+/// Real time given to a request to come.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// wiremock serves from a thread of its own; the runtime only drives the calls that set it up.
 pub struct Umami {
@@ -75,6 +79,8 @@ enum Trouble {
     Down(u16),
     /// The routes whose path holds `part` answer this status.
     RouteDown { part: &'static str, status: u16 },
+    /// The route of the figures of several Websites refuses the API key, which others accept.
+    ChartsRefused,
     /// Every route redirects to another address.
     Moved(String),
     /// The API key was revoked.
@@ -163,6 +169,11 @@ impl Umami {
         self.break_route("/charts", status);
     }
 
+    /// Makes the route of the cards refuse the API key, which the others still accept.
+    pub fn refuse_charts(&self) {
+        self.state().trouble = Some(Trouble::ChartsRefused);
+    }
+
     /// Leaves the figures of the Websites named `name` out of the answers.
     pub fn leave_out_figures(&self, name: &str) {
         self.state().without_figures.insert(name.to_owned());
@@ -248,6 +259,16 @@ impl Umami {
             .collect()
     }
 
+    /// Waits in real time until it received a request for `path`.
+    #[track_caller]
+    pub fn wait_for_request(&self, path: &str) {
+        let deadline = Instant::now() + PATIENCE;
+        while !self.requested_paths().iter().any(|asked| asked == path) {
+            assert!(Instant::now() < deadline, "{path} was never asked for");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
     /// The parameters of every request received for a path that ends with `ending`, in order.
     pub fn parameters_of(&self, ending: &str) -> Vec<HashMap<String, String>> {
         self.received_requests()
@@ -294,6 +315,9 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
         Some(Trouble::Down(status)) => return ResponseTemplate::new(*status),
         Some(Trouble::RouteDown { part, status }) if path.contains(part) => {
             return ResponseTemplate::new(*status);
+        }
+        Some(Trouble::ChartsRefused) if path.ends_with("/charts") => {
+            return answers::unauthorized(state.version);
         }
         Some(Trouble::Moved(url)) => {
             return ResponseTemplate::new(308)

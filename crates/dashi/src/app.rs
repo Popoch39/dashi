@@ -6,8 +6,8 @@ use gpui_kit::{
 };
 
 use crate::{
-    environment::Environment, root_view::RootView, screens::website,
-    services::runtime_bridge::RuntimeBridge, theme,
+    components, connections::Connections, environment::Environment, preferences::Preferences,
+    root_view::RootView, screens::website, services::runtime_bridge::RuntimeBridge, theme,
 };
 
 /// Identifies the app to the desktop. The desktop entry of the Linux package bears this name.
@@ -19,13 +19,16 @@ const MINIMUM_WINDOW_SIZE: Size<Pixels> = size(px(400.), px(480.));
 ///
 /// # Errors
 ///
-/// When the network runtime cannot start, or the embedded fonts cannot be read.
+/// When the network runtime or the thread of the keyring cannot start, or the embedded fonts cannot be read.
 pub fn install(environment: Environment, cx: &mut App) -> anyhow::Result<()> {
     gpui_kit::init(cx);
     cx.set_quit_mode(QuitMode::LastWindowClosed);
     cx.set_global(environment);
+    components::bind_keys(cx);
     website::bind_keys(cx);
     RuntimeBridge::new()?.install(cx);
+    Preferences::install(cx);
+    Connections::install(cx)?;
     theme::install(cx)
 }
 

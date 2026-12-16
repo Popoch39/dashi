@@ -1,27 +1,27 @@
 //! How Home looks: a header over a grid of cards.
 
 use gpui_kit::{
-    App, Context, Entity, FontWeight, IntoElement, ParentElement as _, Render, SharedString,
-    Styled as _, Window,
-    assets::IconName,
-    component::{label::Label, v_flex},
-    div,
-    prelude::FluentBuilder as _,
-    px, rgb, uniform_list,
+    App, Context, Div, IntoElement, ParentElement as _, Render, SharedString, Styled as _, Window,
+    assets::IconName, component::v_flex, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 
-use super::{Home, card::WebsiteCard};
+use super::{
+    Home,
+    card::{WebsiteCard, loading_card},
+};
 use crate::{
     components::EmptyState,
-    theme::{metrics::PAGE_PADDING, palette::Palette, typography::Typography as _},
+    theme::{metrics::PAGE_PADDING, motion::pulse},
 };
 
-const TITLE_SIZE: f32 = 32.;
-const HEADER_GAP: f32 = 16.;
+/// Between the header and the cards.
+pub const HEADER_GAP: f32 = 16.;
 /// Between two cards.
 const CARD_GAP: f32 = 12.;
 /// A column is at least this wide, unless the window itself is narrower.
 const MINIMUM_CARD_WIDTH: f32 = 260.;
+/// How many rows of cards are expected, before the Websites are known.
+const LOADING_ROWS: usize = 2;
 
 impl Render for Home {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -41,17 +41,11 @@ impl Home {
         } else {
             SharedString::from(format!("{} · last 7 days", self.server))
         };
-        v_flex()
+        div()
             .flex_none()
             .pt(px(PAGE_PADDING))
             .px(px(PAGE_PADDING))
-            .child(
-                Label::new(context)
-                    .small_text()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(Palette::of(cx).text_muted)),
-            )
-            .child(Label::new("Websites").display_text(TITLE_SIZE))
+            .child(self.header.draw(context, cx))
     }
 
     /// The cards, of which only the rows on screen are drawn. The padding is inside the part that
@@ -67,7 +61,13 @@ impl Home {
                     .chunks(columns)
                     .skip(rows.start)
                     .take(rows.len())
-                    .map(|row| grid_row(row, columns))
+                    .map(|row| {
+                        let cards = row.iter().map(|card| {
+                            let card = card.clone();
+                            card.cached(WebsiteCard::layout())
+                        });
+                        grid_row(cards, columns)
+                    })
                     .collect()
             },
         )
@@ -87,18 +87,22 @@ pub fn columns(window: &Window) -> usize {
 }
 
 /// A row of the grid and the gap under it. `columns` share its width, even in the last row.
-fn grid_row(cards: &[Entity<WebsiteCard>], columns: usize) -> impl IntoElement + use<> {
+fn grid_row(cards: impl Iterator<Item = impl IntoElement>, columns: usize) -> Div {
     div()
         .w_full()
         .grid()
         .grid_cols(columns as u16)
         .gap(px(CARD_GAP))
         .pb(px(CARD_GAP))
-        .children(
-            cards
-                .iter()
-                .map(|card| card.clone().cached(WebsiteCard::layout())),
-        )
+        .children(cards)
+}
+
+/// What holds the place of the cards before the Websites are known. It belongs in a cached view,
+/// as it moves until it goes away.
+pub fn loading_cards(window: &Window, cx: &App) -> impl IntoElement + use<> {
+    let columns = columns(window);
+    let cards = (0..LOADING_ROWS * columns).map(|_| loading_card(cx));
+    pulse(div().child(grid_row(cards, columns)), "pulse")
 }
 
 fn no_website() -> impl IntoElement {

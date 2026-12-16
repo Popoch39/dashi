@@ -114,10 +114,17 @@ impl Client {
         route: &str,
         query: &[(&str, impl Serialize)],
     ) -> Result<T, Error> {
-        match self
-            .get(&format!("/api/websites/{id}/{route}"), query)
+        self.get_analytics(&format!("/api/websites/{id}/{route}"), query)
             .await
-        {
+    }
+
+    /// The answer of `path`, a route that gives figures of Websites.
+    pub(super) async fn get_analytics<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, impl Serialize)],
+    ) -> Result<T, Error> {
+        match self.get(path, query).await {
             Err(Error::Unauthorized) => Err(self.reason_of_refusal().await),
             answer => answer,
         }

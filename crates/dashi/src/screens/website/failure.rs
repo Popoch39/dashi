@@ -50,6 +50,7 @@ fn reason(error: &Error) -> SharedString {
             "The server took too long to answer.".into()
         }
         Error::Transport(_) => "Dashi can’t reach the server. Check your network.".into(),
+        // `ask_server` leads to the Connection form instead.
         Error::Unauthorized => "The server no longer accepts your API key.".into(),
         Error::Status { status } => format!("The server answered with an error ({status}).").into(),
         Error::InvalidServerUrl

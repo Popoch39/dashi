@@ -233,6 +233,8 @@ fn the_keyboard_reaches_every_card_and_brings_it_into_view(cx: &mut TestAppConte
     dashi.connect();
     dashi.wait_for_text("Website 10");
 
+    // The menu comes before the cards.
+    dashi.press("tab");
     for name in &names {
         dashi.press("tab");
         assert_eq!(dashi.find(name).focused(), Some(true), "{name}");

@@ -1,6 +1,9 @@
 //! Home: every Website the user can consult, with its last 7 days.
 
 mod card;
+mod header;
+mod keyring_notice;
+mod menu;
 mod view;
 
 use std::{
@@ -16,8 +19,12 @@ use gpui_kit::{
 };
 use umami::{Client, Period, VisitorTrend, Website};
 
-use crate::{environment::Environment, services::runtime_bridge::RuntimeBridge};
+use crate::{connections::ask_server, environment::Environment};
 use card::{CardEvent, WebsiteCard};
+use header::Header;
+
+pub use header::title;
+pub use view::{HEADER_GAP, loading_cards};
 
 /// How many requests for figures run at the same time, to spare the Server.
 const REQUESTS_AT_ONCE: usize = 4;
@@ -35,6 +42,7 @@ type Batch = Vec<Entity<WebsiteCard>>;
 type Trends = Result<HashMap<String, VisitorTrend>, umami::Error>;
 
 pub struct Home {
+    header: Header,
     client: Arc<Client>,
     /// The Server, as its users know it.
     server: SharedString,
@@ -60,6 +68,7 @@ impl Home {
             .map(|(position, website)| Self::card(position, website, window, cx))
             .collect();
         let mut home = Self {
+            header: Header::new(cx),
             server: client.server().host().into(),
             client,
             cards,
@@ -136,7 +145,7 @@ impl Home {
                 .map(|card| card.read(cx).website().id.clone())
                 .collect();
             let period = Period::last_7_days(&Environment::now(cx));
-            RuntimeBridge::load(
+            ask_server(
                 async move { client.visitor_trends(&ids, &period).await },
                 move |home: &mut Self, trends, cx| {
                     show_figures(&batch, &trends, cx);

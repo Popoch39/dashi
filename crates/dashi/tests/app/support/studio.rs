@@ -26,11 +26,16 @@ pub struct Studio {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
     pub umami: Umami,
-    _machine: Machine,
+    pub machine: Machine,
 }
 
 impl Studio {
     pub fn open() -> Self {
+        Self::open_on(Machine::new(), Umami::start())
+    }
+
+    /// The app on `machine`, next to `umami`.
+    pub fn open_on(machine: Machine, umami: Umami) -> Self {
         // The text system of the machine: the one of the tests draws nothing.
         let mut cx = HeadlessAppContext::with_platform(
             platform::current_platform(true).text_system(),
@@ -38,7 +43,6 @@ impl Studio {
             platform::current_headless_renderer,
         );
         cx.allow_parking();
-        let machine = Machine::new();
         let environment = machine.environment(cx.background_executor().clone());
         cx.update(|cx| {
             app::install(environment, cx).expect("the app starts");
@@ -50,8 +54,8 @@ impl Studio {
         Self {
             cx,
             window,
-            umami: Umami::start(),
-            _machine: machine,
+            umami,
+            machine,
         }
     }
 
@@ -88,6 +92,13 @@ impl Studio {
             };
             window.dispatch_event(moved.to_platform_input(), cx);
         });
+    }
+
+    /// Moves the keyboard focus on, until it is on the control labelled `label`.
+    pub fn tab_to(&mut self, label: &str) {
+        while self.act(|window, _| window.find_by_label(label).focused()) != Some(true) {
+            self.press("tab");
+        }
     }
 
     /// Fills the Connection form and submits it, from the keyboard.

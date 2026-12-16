@@ -2,4 +2,5 @@
 
 pub mod connection_form;
 pub mod home;
+pub mod opening;
 pub mod website;

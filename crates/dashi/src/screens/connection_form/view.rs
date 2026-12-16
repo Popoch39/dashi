@@ -10,6 +10,7 @@ use gpui_kit::{
 use super::{ConnectionForm, Field};
 use crate::{
     components::{Button, ErrorMessage, Note, TextField, reveal},
+    connections::Connections,
     theme::{
         metrics::{PAGE_PADDING, RADIUS_CONTROL, RADIUS_PANEL, resting_shadow},
         palette::Palette,
@@ -56,7 +57,7 @@ impl ConnectionForm {
             .child(app_mark(cx))
             .child(title(cx))
             .child(self.server_url_field())
-            .child(self.api_key_field())
+            .child(self.api_key_field(cx))
             .child(
                 v_flex()
                     .w_full()
@@ -81,7 +82,12 @@ impl ConnectionForm {
         .readonly(self.is_checking())
     }
 
-    fn api_key_field(&self) -> TextField {
+    fn api_key_field(&self, cx: &App) -> TextField {
+        let hint = if Connections::global(cx).read(cx).is_keyring_available() {
+            "Create one in Umami under Settings › API keys."
+        } else {
+            "Your system keyring isn’t available, so Dashi keeps the key only until you close it."
+        };
         TextField::new(
             "api-key",
             "API key",
@@ -90,7 +96,7 @@ impl ConnectionForm {
         )
         .invalid(self.is_at_fault(Field::ApiKey))
         .note(self.empty_note(Field::ApiKey, "Enter your API key."))
-        .hint("Create one in Umami under Settings › API keys.")
+        .hint(hint)
         .readonly(self.is_checking())
     }
 

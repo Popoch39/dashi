@@ -12,7 +12,10 @@ use gpui_kit::{
 };
 use umami::{Client, ServerUrl, Website};
 
-use crate::services::runtime_bridge::RuntimeBridge;
+use crate::{
+    connections::{ConnectionEvent, Connections},
+    services::runtime_bridge::RuntimeBridge,
+};
 use failure::Failure;
 
 /// The Connection works: what the form leads to.
@@ -40,15 +43,21 @@ pub struct ConnectionForm {
     failure: Option<Failure>,
     /// Whether the API key would cross a network unencrypted.
     is_exposed: bool,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 impl EventEmitter<Connected> for ConnectionForm {}
 
 impl ConnectionForm {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let server_url =
-            cx.new(|cx| InputState::new(window, cx).placeholder("https://analytics.example.com"));
+    /// The form to connect, to `server` when one is known already.
+    pub fn new(server: Option<&ServerUrl>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let connections = Connections::global(cx);
+        let typed = server.map(ServerUrl::to_string).unwrap_or_default();
+        let server_url = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder("https://analytics.example.com")
+                .default_value(typed)
+        });
         let api_key = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
@@ -61,9 +70,17 @@ impl ConnectionForm {
             cx.subscribe(&api_key, |form, _, event, cx| {
                 form.on_input(Field::ApiKey, event, cx);
             }),
+            cx.subscribe(&connections, Self::on_connection_event),
+            // The form tells how long the key is kept.
+            cx.observe(&connections, |_, _, cx| cx.notify()),
         ];
-        server_url.read(cx).focus_handle(cx).focus(window, cx);
-        Self {
+        let first_empty = if server.is_some() {
+            &api_key
+        } else {
+            &server_url
+        };
+        first_empty.read(cx).focus_handle(cx).focus(window, cx);
+        let mut form = Self {
             window: window.window_handle(),
             server_url,
             api_key,
@@ -72,6 +89,20 @@ impl ConnectionForm {
             failure: None,
             is_exposed: false,
             _subscriptions: subscriptions,
+        };
+        form.update_exposure(cx);
+        form
+    }
+
+    /// The same, after the Server refused the key that worked until now.
+    pub fn after_refusal(
+        server: Option<&ServerUrl>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self {
+            failure: Some(Failure::key_refused()),
+            ..Self::new(server, window, cx)
         }
     }
 
@@ -107,6 +138,18 @@ impl ConnectionForm {
                 self.update_exposure(cx);
             }
             _ => {}
+        }
+    }
+
+    fn on_connection_event(
+        &mut self,
+        _: Entity<Connections>,
+        event: &ConnectionEvent,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(event, ConnectionEvent::KeyNotErased) {
+            self.failure = Some(Failure::key_not_erased());
+            cx.notify();
         }
     }
 
@@ -181,6 +224,14 @@ impl ConnectionForm {
         Client::new(self.typed_server(cx)?, &self.api_key.read(cx).value())
     }
 
+    /// Keeps what was typed, which just worked, for the next launches.
+    fn remember(&self, server: &ServerUrl, cx: &mut Context<Self>) {
+        let api_key = self.api_key.read(cx).value();
+        Connections::global(cx).update(cx, |connections, cx| {
+            connections.remember(server, &api_key, cx);
+        });
+    }
+
     fn check(client: Arc<Client>, cx: &mut Context<Self>) -> Task<()> {
         let request = client.clone();
         RuntimeBridge::load(
@@ -188,7 +239,10 @@ impl ConnectionForm {
             |form: &mut Self, answer, cx| {
                 form.check = None;
                 match answer {
-                    Ok(websites) => cx.emit(Connected { client, websites }),
+                    Ok(websites) => {
+                        form.remember(client.server(), cx);
+                        cx.emit(Connected { client, websites });
+                    }
                     Err(error) => form.fail(error, cx),
                 }
                 cx.notify();

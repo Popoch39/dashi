@@ -4,6 +4,7 @@
 
 mod cards;
 mod connecting;
+mod remembering;
 mod screenshots;
 mod support;
 mod website_chart;

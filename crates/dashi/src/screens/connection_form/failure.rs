@@ -5,7 +5,7 @@ use umami::Error;
 
 use super::Field;
 
-/// A message about what was sent, and the field to correct.
+/// A message about what was sent or kept, and the field to correct.
 pub struct Failure {
     pub message: SharedString,
     /// None when no field is at fault.
@@ -18,6 +18,23 @@ impl Failure {
             message: message.into(),
             field: field.into(),
         }
+    }
+
+    /// The key that worked until now no longer does.
+    pub fn key_refused() -> Self {
+        Self::new(
+            "The server no longer accepts your API key. Paste a new one to reconnect.",
+            Field::ApiKey,
+        )
+    }
+
+    /// The user disconnected, but the key is still on this computer.
+    pub fn key_not_erased() -> Self {
+        Self::new(
+            "You are disconnected, but Dashi couldn’t erase your API key from the system keyring. \
+             You can remove it there yourself.",
+            None,
+        )
     }
 }
 

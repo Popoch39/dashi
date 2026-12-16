@@ -29,7 +29,7 @@ const OUTLINE_HEIGHT: f32 = 34.;
 const PADDING: f32 = 12.;
 const ICON_PADDING: f32 = 8.;
 /// How far the fill draws back on each side under a press, as a share of the width.
-const PRESS_INSET: f32 = 0.02;
+pub(super) const PRESS_INSET: f32 = 0.02;
 const ICON_SIZE: f32 = 16.;
 /// The share of the size of a gpui-kit button its icon takes.
 const KIT_ICON_SHARE: f32 = 0.75;
@@ -103,6 +103,23 @@ impl Button {
             fills_width: false,
         };
         Self::new(id, label, look)
+    }
+
+    /// Goes ahead with what cannot be undone, as wide as its content.
+    pub fn destructive(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Self {
+        let palette = Palette::of(cx);
+        let mut button = Self::outline(id, label, cx);
+        let tint = rgb(palette.error_tint).into();
+        button.look.fill = Shades {
+            rest: tint,
+            hover: tint,
+        };
+        button.look.edge = Some(Shades {
+            rest: tint,
+            hover: rgb(palette.error).into(),
+        });
+        button.look.text = rgb(palette.error).into();
+        button
     }
 
     fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, look: Look) -> Self {
@@ -218,7 +235,7 @@ impl RenderOnce for Button {
 }
 
 /// The fill of the button, drawn back from its edges by `inset`, a share of its size.
-fn fill_layer(fill: Hsla, inset: f32, radius: f32) -> Div {
+pub(super) fn fill_layer(fill: Hsla, inset: f32, radius: f32) -> Div {
     let inset = gpui_kit::relative(inset);
     div()
         .absolute()
@@ -230,7 +247,7 @@ fn fill_layer(fill: Hsla, inset: f32, radius: f32) -> Div {
         .bg(fill)
 }
 
-fn focus_ring(radius: f32, cx: &App) -> impl IntoElement {
+pub(super) fn focus_ring(radius: f32, cx: &App) -> impl IntoElement {
     let offset = px(-(RING_GAP + RING_WIDTH));
     div()
         .absolute()

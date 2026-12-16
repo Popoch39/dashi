@@ -1,8 +1,10 @@
 //! The parts the screens are made of.
 
 mod button;
+mod confirmation;
 mod empty_state;
 mod error_message;
+mod icon_button;
 mod load_failure;
 mod panel;
 mod placeholder;
@@ -12,8 +14,10 @@ mod sparkline;
 mod text_field;
 
 pub use button::Button;
+pub use confirmation::{ask_to_confirm, bind_keys};
 pub use empty_state::EmptyState;
 pub use error_message::ErrorMessage;
+pub use icon_button::IconButton;
 pub use load_failure::LoadFailure;
 pub use panel::{PANEL_FRAME_HEIGHT, panel};
 pub use placeholder::{placeholder, wide_placeholder};

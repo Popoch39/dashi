@@ -35,7 +35,7 @@ impl Client {
             None => period.query(),
         };
         let query = [("ids", ids.join(",")), start, end, time_zone];
-        let charts: Charts = self.get("/api/websites/charts", &query).await?;
+        let charts: Charts = self.get_analytics("/api/websites/charts", &query).await?;
         Ok(charts.data)
     }
 }
