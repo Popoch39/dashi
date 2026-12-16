@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 anyhow = "1"
 gpui-kit = "1.0.0"
+# Reads the icon of the window; gpui-kit already depends on it.
+image = { version = "0.25", default-features = false, features = ["png"] }
 jiff = "1"
 keyring = "4"
 serde = { version = "1", features = ["derive"] }
@@ -21,3 +23,7 @@ umami = { path = "../umami" }
 gpui-kit = { version = "1.0.0", features = ["test-support"] }
 tokio = { version = "1", features = ["macros"] }
 wiremock = "0.6"
+
+# Puts the icon in the executable, on Windows (see build.rs).
+[target."cfg(windows)".build-dependencies]
+winresource = "0.1.34"

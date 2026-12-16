@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Refuses a tag that cannot be released: it has to be v<version>, with the version of Cargo.toml,
+# and CHANGELOG.md has to have a section for that version.
+# Usage: script/check-tag <tag>
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+tag=${1:?Usage: script/check-tag <tag>}
+version=$(script/version)
+
+if [[ $tag != "v$version" ]]; then
+  echo "The tag $tag does not match the version $version of Cargo.toml." >&2
+  exit 1
+fi
+script/release-notes "$version" > /dev/null
+echo "$tag can be released."

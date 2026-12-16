@@ -8,7 +8,7 @@ use gpui_kit::{
 use crate::{
     appearance, components, connections::Connections, environment::Environment,
     preferences::Preferences, root_view::RootView, screens::website,
-    services::runtime_bridge::RuntimeBridge, theme,
+    services::runtime_bridge::RuntimeBridge, theme, window_icon::window_icon,
 };
 
 /// Identifies the app to the desktop. The desktop entry of the Linux package bears this name.
@@ -48,6 +48,7 @@ pub fn open(cx: &mut App) -> Task<gpui_kit::Result<(AnyWindowHandle, Entity<Root
             ..TitlebarOptions::default()
         }),
         app_id: Some(APP_ID.into()),
+        icon: window_icon(),
         ..WindowOptions::default()
     };
     gpui_kit::open_window(options, cx, |window, cx| {

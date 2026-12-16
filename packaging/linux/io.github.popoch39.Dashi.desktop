@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dashi
+Comment=See the analytics of your Umami server
+Exec="@EXECUTABLE@"
+Icon=io.github.popoch39.Dashi
+Terminal=false
+Categories=Network;
+Keywords=Umami;analytics;statistics;website;
+StartupWMClass=io.github.popoch39.Dashi

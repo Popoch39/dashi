@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Prints the version of Dashi: the one of the workspace in Cargo.toml.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+cargo metadata --no-deps --format-version 1 --locked |
+  jq -r '.packages[] | select(.name == "dashi") | .version' |
+  tr -d '\r'

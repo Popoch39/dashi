@@ -15,3 +15,4 @@ mod format;
 mod preferences;
 mod root_view;
 mod screens;
+mod window_icon;

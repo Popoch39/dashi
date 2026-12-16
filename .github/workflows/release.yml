@@ -1,0 +1,172 @@
+# Pushing a tag v<version> builds Dashi for every platform and publishes a GitHub Release. Run by
+# hand from the Actions tab, it builds the same packages and keeps them as artifacts of the run,
+# without publishing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag matches the version and the changelog
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: script/check-tag "$TAG"
+
+  check:
+    name: Check
+    needs: tag
+    uses: ./.github/workflows/ci.yml
+
+  # The builds run beside the check; publishing waits for both.
+  linux:
+    name: Linux (${{ matrix.target }})
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 has glibc 2.35: the packages run on it and on anything newer.
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+          # A cache saved for a tag can only be read for that tag, so it would never be used.
+          cache: false
+          # Warnings are for CI: they must not stop a release.
+          rustflags: ""
+      - run: script/install-linux-dependencies
+      - run: cargo build --release --locked -p dashi --target ${{ matrix.target }}
+      - run: script/package-linux ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # One build per architecture, at the same time; the macos job joins them.
+  macos-build:
+    name: macOS (${{ matrix.target }})
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-15
+    env:
+      # The oldest macOS gpui draws on, and the one Info.plist asks for.
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: ${{ matrix.target }}
+          # A cache saved for a tag can only be read for that tag, so it would never be used.
+          cache: false
+          # Warnings are for CI: they must not stop a release.
+          rustflags: ""
+      - run: cargo build --release --locked -p dashi --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/dashi
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: macOS (universal)
+    needs: macos-build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-aarch64-apple-darwin
+          path: target/aarch64-apple-darwin/release
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-x86_64-apple-darwin
+          path: target/x86_64-apple-darwin/release
+      - run: script/package-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-macos-universal
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows
+    needs: tag
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          target: x86_64-pc-windows-msvc
+          # A cache saved for a tag can only be read for that tag, so it would never be used.
+          cache: false
+          # Warnings are for CI: they must not stop a release.
+          rustflags: ""
+      - run: cargo build --release --locked -p dashi --target x86_64-pc-windows-msvc
+      - run: script/package-windows x86_64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-x86_64-pc-windows-msvc
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.event_name == 'push'
+    needs: [check, linux, macos, windows]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=${TAG#v}
+          {
+            script/release-notes "$version"
+            echo
+            echo "How to install Dashi: see the [README]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/README.md#installation)."
+          } > notes.md
+          # A version with a suffix, such as 0.2.0-beta.1, is a pre-release.
+          options=()
+          [[ $version == *-* ]] && options+=(--prerelease)
+          gh release create "$TAG" dist/* --title "Dashi $version" --notes-file notes.md "${options[@]}"
