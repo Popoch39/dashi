@@ -7,7 +7,7 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Modifiers, Role, TestAppContext, VisualTestContext, px, size,
+    AnyWindowHandle, Modifiers, Role, TestAppContext, VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
 
@@ -132,6 +132,17 @@ impl Dashi {
     pub fn click(&mut self, label: &str) {
         let center = self.find(label).bounds().center();
         self.cx.simulate_click(center, Modifiers::default());
+    }
+
+    /// Moves the pointer over the control labelled `label`: `across` and `down` are shares of its
+    /// width and height, from its top left corner.
+    #[track_caller]
+    pub fn hover_at(&mut self, label: &str, across: f32, down: f32) {
+        let bounds = self.find(label).bounds();
+        let offset = point(bounds.size.width * across, bounds.size.height * down);
+        self.cx
+            .simulate_mouse_move(bounds.origin + offset, None, Modifiers::default());
+        self.cx.run_until_parked();
     }
 
     /// Presses a key, such as `enter`, where the keyboard focus is.

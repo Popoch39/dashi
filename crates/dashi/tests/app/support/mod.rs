@@ -10,4 +10,4 @@ mod umami;
 
 pub use dashi::Dashi;
 pub use studio::Studio;
-pub use umami::{Figures, Role, Stranger, Umami, Version};
+pub use umami::{DayCount, Figures, Role, Stranger, Umami, Version};

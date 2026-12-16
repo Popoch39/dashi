@@ -1,13 +1,15 @@
 //! Why a panel of the page has nothing to show, in the words of the user.
 
-use gpui_kit::SharedString;
+use gpui_kit::{App, ClickEvent, SharedString, Window};
 use umami::Error;
 
+use crate::components::{Button, LoadFailure};
+
 pub struct Failure {
-    pub title: SharedString,
-    pub reason: SharedString,
+    title: SharedString,
+    reason: SharedString,
     /// Whether asking again may help.
-    pub can_retry: bool,
+    can_retry: bool,
 }
 
 impl Failure {
@@ -25,6 +27,20 @@ impl Failure {
             reason: reason(error),
             can_retry: true,
         }
+    }
+
+    /// Says it in place of what could not be loaded, with a button that asks again when it may
+    /// help.
+    pub fn message(
+        &self,
+        ask_again: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+        cx: &App,
+    ) -> LoadFailure {
+        let message = LoadFailure::new(self.title.clone(), self.reason.clone());
+        if !self.can_retry {
+            return message;
+        }
+        message.action(Button::outline("try-again", "Try again", cx).on_click(ask_again))
     }
 }
 

@@ -259,7 +259,7 @@ fn the_key_figures_show_that_they_load(cx: &mut TestAppContext) {
 fn key_figures_that_fail_say_why_and_can_be_asked_again(cx: &mut TestAppContext) {
     let mut dashi = home_with_two_websites(cx);
     dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
-    dashi.umami.break_down(500);
+    dashi.umami.break_route("/stats", 500);
 
     dashi.click("Shop");
 

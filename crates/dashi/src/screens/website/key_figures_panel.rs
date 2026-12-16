@@ -17,11 +17,10 @@ use super::{
     figure_cell::{self, figure_cell, loading_cell},
 };
 use crate::{
-    components::{Button, LoadFailure},
+    components::{PANEL_FRAME_HEIGHT, panel},
     environment::Environment,
     services::runtime_bridge::RuntimeBridge,
     theme::{
-        metrics::{RADIUS_PANEL, resting_shadow},
         motion::{fade_in, pulse},
         palette::Palette,
         typography::Typography as _,
@@ -34,9 +33,6 @@ const COUNT: u16 = 5;
 const WIDE_WINDOW: Pixels = px(720.);
 const NARROW_WINDOW: Pixels = px(480.);
 
-const PADDING_X: f32 = 20.;
-const PADDING_Y: f32 = 18.;
-const BORDER: f32 = 1.;
 const COLUMN_GAP: f32 = 16.;
 const ROW_GAP: f32 = 20.;
 const CAPTION_GAP: f32 = 14.;
@@ -73,7 +69,7 @@ impl KeyFiguresPanel {
     pub fn layout(window: &Window) -> StyleRefinement {
         let rows = f32::from(COUNT.div_ceil(columns(window)));
         let figures = rows * figure_cell::HEIGHT + (rows - 1.) * ROW_GAP;
-        let height = 2. * (BORDER + PADDING_Y) + figures + CAPTION_GAP + CAPTION_HEIGHT;
+        let height = PANEL_FRAME_HEIGHT + figures + CAPTION_GAP + CAPTION_HEIGHT;
         StyleRefinement::default()
             .flex_none()
             .w_full()
@@ -102,34 +98,19 @@ impl KeyFiguresPanel {
     }
 
     fn failed(failure: &Failure, cx: &mut Context<Self>) -> AnyElement {
-        let message = LoadFailure::new(failure.title.clone(), failure.reason.clone());
-        if !failure.can_retry {
-            return message.into_any_element();
-        }
-        let try_again = Button::outline("try-again", "Try again", cx)
-            .on_click(cx.listener(|panel, _, _, cx| panel.load(cx)));
-        message.action(try_again).into_any_element()
+        let ask_again = cx.listener(|panel, _, _, cx| panel.load(cx));
+        failure.message(ask_again, cx).into_any_element()
     }
 }
 
 impl Render for KeyFiguresPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::of(cx);
         let columns = columns(window);
-        v_flex()
-            .size_full()
-            .px(px(PADDING_X))
-            .py(px(PADDING_Y))
-            .rounded(px(RADIUS_PANEL))
-            .border(px(BORDER))
-            .border_color(rgb(palette.border))
-            .bg(rgb(palette.surface))
-            .shadow(resting_shadow(cx))
-            .child(match &self.state {
-                State::Loading => loading(columns, cx),
-                State::Loaded(figures) => loaded(figures.as_slice(), columns, cx),
-                State::Failed(failure) => Self::failed(failure, cx),
-            })
+        panel(cx).child(match &self.state {
+            State::Loading => loading(columns, cx),
+            State::Loaded(figures) => loaded(figures.as_slice(), columns, cx),
+            State::Failed(failure) => Self::failed(failure, cx),
+        })
     }
 }
 

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::support::{Figures, Role, Studio, Version};
+use crate::support::{DayCount, Figures, Role, Studio, Version};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -93,6 +93,7 @@ fn website() {
     studio.umami.add_website("Atlas Docs", "docs.atlas.example");
     studio.umami.add_website("Quiet Harbor", "quiet.example");
     studio.umami.set_figures("Atlas Docs", figures, previous);
+    studio.umami.set_traffic("Atlas Docs", &traffic());
     studio.connect();
     studio.wait_for("Atlas Docs");
     studio.press("tab");
@@ -100,6 +101,7 @@ fn website() {
 
     studio.press("enter");
     studio.wait_for("3,315");
+    studio.wait_for("Wed 16");
     studio.shoot("website");
     studio.press("tab");
     studio.shoot("website-back-focused");
@@ -126,4 +128,56 @@ fn website() {
     studio.shoot("website-failed");
     studio.resize(400., 800.);
     studio.shoot("website-failed-narrow");
+}
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn website_chart() {
+    const CHART: &str = "Visitors and Views day by day";
+    let mut studio = Studio::open();
+    studio.umami.add_website("Atlas Docs", "docs.atlas.example");
+    studio.umami.set_traffic("Atlas Docs", &traffic());
+    studio.connect();
+    studio.wait_for("Atlas Docs");
+    studio.press("tab");
+    studio.press("enter");
+    studio.wait_for("Wed 16");
+    for (name, width, across) in [
+        ("website-chart-hovered", 1200., 0.5),
+        ("website-chart-first-day", 1200., 0.01),
+        ("website-chart-last-day", 1200., 0.99),
+        ("website-chart-narrow-hovered", 400., 0.55),
+    ] {
+        studio.resize(width, 900.);
+        studio.hover_at(CHART, across, 0.3);
+        studio.shoot(name);
+    }
+
+    studio.press("escape");
+    studio.resize(1200., 800.);
+    studio
+        .umami
+        .slow_down_route("/pageviews", Duration::from_secs(1));
+    studio.umami.break_route("/pageviews", 500);
+    studio.press("enter");
+    studio.wait_for("No earlier data");
+    studio.shoot("website-chart-loading");
+    studio.wait_for("Try again");
+    studio.shoot("website-chart-failed");
+}
+
+/// A week with a day without traffic.
+fn traffic() -> [DayCount; 6] {
+    [
+        ("2026-12-10", 610, 2_450),
+        ("2026-12-11", 718, 1_697),
+        ("2026-12-12", 594, 1_381),
+        ("2026-12-14", 967, 2_339),
+        ("2026-12-15", 902, 2_210),
+        ("2026-12-16", 389, 819),
+    ]
+    .map(|(day, visitors, views)| DayCount {
+        day,
+        visitors,
+        views,
+    })
 }

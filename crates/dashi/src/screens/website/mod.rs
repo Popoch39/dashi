@@ -5,6 +5,7 @@ mod figure;
 mod figure_cell;
 mod key_figures_panel;
 mod top_bar;
+mod traffic_panel;
 
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ use umami::{Client, Website};
 use crate::theme::{metrics::PAGE_PADDING, palette::Palette, typography::Typography as _};
 use key_figures_panel::KeyFiguresPanel;
 use top_bar::TopBar;
+use traffic_panel::TrafficPanel;
 
 gpui_kit::actions!(website, [GoBack]);
 
@@ -27,6 +29,7 @@ gpui_kit::actions!(website, [GoBack]);
 pub const KEY_CONTEXT: &str = "WebsitePage";
 
 const SECTION_GAP: f32 = 16.;
+const PANEL_GAP: f32 = 12.;
 const NAME_SIZE: f32 = 28.;
 
 /// Binds the shortcuts of the page.
@@ -47,12 +50,14 @@ pub struct WebsitePage {
     domain: Option<SharedString>,
     top_bar: Entity<TopBar>,
     key_figures: Entity<KeyFiguresPanel>,
+    traffic: Entity<TrafficPanel>,
 }
 
 impl WebsitePage {
     pub fn new(client: Arc<Client>, website: Website, cx: &mut Context<Self>) -> Self {
         Self {
-            key_figures: cx.new(|cx| KeyFiguresPanel::new(client, website.id, cx)),
+            key_figures: cx.new(|cx| KeyFiguresPanel::new(client.clone(), website.id.clone(), cx)),
+            traffic: cx.new(|cx| TrafficPanel::new(client, website.id, cx)),
             name: website.name.into(),
             domain: website.domain.map(SharedString::from),
             top_bar: cx.new(|_| TopBar),
@@ -90,9 +95,15 @@ impl Render for WebsitePage {
             .child(self.top_bar.clone().cached(TopBar::layout()))
             .child(self.title(Palette::of(cx)))
             .child(
-                self.key_figures
-                    .clone()
-                    .cached(KeyFiguresPanel::layout(window)),
+                v_flex()
+                    .flex_none()
+                    .gap(px(PANEL_GAP))
+                    .child(
+                        self.key_figures
+                            .clone()
+                            .cached(KeyFiguresPanel::layout(window)),
+                    )
+                    .child(self.traffic.clone().cached(TrafficPanel::layout())),
             )
     }
 }

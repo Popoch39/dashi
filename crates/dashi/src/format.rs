@@ -24,11 +24,11 @@ pub fn number(value: u64) -> SharedString {
     format!("{}{suffix}", tenths.round() / 10.).into()
 }
 
-/// `value`, below a million, with its thousands set apart.
-fn grouped(value: u64) -> String {
+/// `value` whole, with its thousands set apart: `1,234,567`.
+pub fn grouped(value: u64) -> String {
     match (value / 1_000, value % 1_000) {
         (0, rest) => rest.to_string(),
-        (thousands, rest) => format!("{thousands},{rest:03}"),
+        (thousands, rest) => format!("{},{rest:03}", grouped(thousands)),
     }
 }
 

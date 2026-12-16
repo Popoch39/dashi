@@ -5,6 +5,7 @@ mod answers;
 mod key_figures;
 mod stranger;
 mod teams;
+mod traffic;
 mod websites;
 
 use std::{
@@ -20,6 +21,7 @@ pub use key_figures::Figures;
 pub use stranger::Stranger;
 pub use teams::Role;
 use teams::{Team, TeamId};
+pub use traffic::DayCount;
 use websites::Website;
 
 /// wiremock serves from a thread of its own; the runtime only drives the calls that set it up.
@@ -51,6 +53,8 @@ struct State {
     /// The most rows it puts in a page, whatever is asked.
     page_limit: Option<usize>,
     delay: Duration,
+    /// What the path of a slower route holds, and how much slower it is.
+    slow_route: Option<(&'static str, Duration)>,
     trouble: Option<Trouble>,
 }
 
@@ -58,8 +62,8 @@ struct State {
 enum Trouble {
     /// Every route answers this status.
     Down(u16),
-    /// The routes of the teams answer this status.
-    TeamsDown(u16),
+    /// The routes whose path holds `part` answer this status.
+    RouteDown { part: &'static str, status: u16 },
     /// Every route redirects to another address.
     Moved(String),
     /// The API key was revoked.
@@ -118,6 +122,11 @@ impl Umami {
         self.state().delay = delay;
     }
 
+    /// Makes the answers of the routes whose path holds `part` take `delay` more.
+    pub fn slow_down_route(&self, part: &'static str, delay: Duration) {
+        self.state().slow_route = Some((part, delay));
+    }
+
     /// Makes every route answer `status`.
     pub fn break_down(&self, status: u16) {
         self.state().trouble = Some(Trouble::Down(status));
@@ -125,7 +134,12 @@ impl Umami {
 
     /// Makes the routes of the teams answer `status`.
     pub fn break_teams(&self, status: u16) {
-        self.state().trouble = Some(Trouble::TeamsDown(status));
+        self.break_route("/teams", status);
+    }
+
+    /// Makes the routes whose path holds `part` answer `status`.
+    pub fn break_route(&self, part: &'static str, status: u16) {
+        self.state().trouble = Some(Trouble::RouteDown { part, status });
     }
 
     /// Makes every route redirect to the same one under `url`.
@@ -183,6 +197,13 @@ impl Umami {
         website.previous_figures = previous;
     }
 
+    /// Sets what it counted each day on the Website `name`. It leaves the other days out.
+    pub fn set_traffic(&self, name: &str, traffic: &[DayCount]) {
+        let mut state = self.state();
+        let website = state.websites.iter_mut().find(|known| known.name() == name);
+        website.expect("the Website was added").traffic = traffic.to_vec();
+    }
+
     /// Deletes the Website `name`.
     pub fn delete_website(&self, name: &str) {
         self.state().websites.retain(|known| known.name() != name);
@@ -226,7 +247,13 @@ struct Routes(Arc<Mutex<State>>);
 impl Respond for Routes {
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let state = lock(&self.0);
-        route(&state, request).set_delay(state.delay)
+        let mut delay = state.delay;
+        if let Some((part, more)) = state.slow_route
+            && request.url.path().contains(part)
+        {
+            delay += more;
+        }
+        route(&state, request).set_delay(delay)
     }
 }
 
@@ -236,7 +263,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
     };
     match &state.trouble {
         Some(Trouble::Down(status)) => return ResponseTemplate::new(*status),
-        Some(Trouble::TeamsDown(status)) if path.contains("/teams") => {
+        Some(Trouble::RouteDown { part, status }) if path.contains(part) => {
             return ResponseTemplate::new(*status);
         }
         Some(Trouble::Moved(url)) => {
@@ -254,6 +281,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
     match segments.as_slice() {
         ["api", "websites"] => websites::list(state, request),
         ["api", "websites", website, "stats"] => key_figures::of_website(state, website, request),
+        ["api", "websites", website, "pageviews"] => traffic::of_website(state, website, request),
         ["api", "me", "teams"] => teams::list(state, request),
         ["api", "teams", team, "websites"] => websites::list_of_team(state, team, request),
         _ => answers::not_found(),

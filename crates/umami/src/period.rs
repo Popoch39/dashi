@@ -1,10 +1,15 @@
 //! The span of time analytics are asked for.
 
-use jiff::{Timestamp, ToSpan as _, ZonedDateTime, civil::Time, tz::TimeZone};
+use jiff::{
+    Timestamp, ToSpan as _, ZonedDateTime,
+    civil::{DateTime, Time},
+    tz::TimeZone,
+};
+
+use crate::Unit;
 
 const MINUTE_IN_MILLISECONDS: i64 = 60_000;
-/// The time zone to count in when the system does not name its own, which Umami could not be
-/// told.
+/// The time zone to count in when the system does not name its own.
 const FALLBACK_TIME_ZONE: &str = "UTC";
 
 /// A span of time that ends now, in the time zone of the user.
@@ -12,8 +17,9 @@ const FALLBACK_TIME_ZONE: &str = "UTC";
 pub struct Period {
     start: Timestamp,
     end: Timestamp,
-    /// The IANA name of the time zone: the Server gives a wrong meaning to an offset.
-    time_zone: String,
+    unit: Unit,
+    /// One with an IANA name: the Server gives a wrong meaning to an offset.
+    time_zone: TimeZone,
 }
 
 impl Period {
@@ -25,15 +31,15 @@ impl Period {
     /// The `count` calendar days that end with the one of `now`, from midnight on, whatever
     /// the hours each of them has.
     fn last_days(count: i64, now: &ZonedDateTime) -> Self {
-        let time_zone = now.time_zone();
-        let (now, name) = match time_zone.iana_name() {
-            Some(name) if !time_zone.is_unknown() => (now.clone(), name),
-            _ => (now.with_time_zone(TimeZone::UTC), FALLBACK_TIME_ZONE),
+        let time_zone = match now.time_zone() {
+            named if named.iana_name().is_some() => named.clone(),
+            // Umami could not be told of it.
+            _ => TimeZone::UTC,
         };
         let end = start_of_minute(now.timestamp());
-        let first_day = now.date().saturating_sub((count - 1).days());
-        let start = now
-            .time_zone()
+        let today = time_zone.to_datetime(end).date();
+        let first_day = today.saturating_sub((count - 1).days());
+        let start = time_zone
             // Where the clocks change at midnight, the first instant of the day.
             .to_ambiguous_timestamp(first_day.to_datetime(Time::midnight()))
             .compatible()
@@ -42,7 +48,25 @@ impl Period {
         Self {
             start,
             end,
-            time_zone: name.to_owned(),
+            unit: Unit::Day,
+            time_zone,
+        }
+    }
+
+    /// How much time each point of its traffic covers.
+    pub fn unit(&self) -> Unit {
+        self.unit
+    }
+
+    /// When each of its units starts, in the time zone of the user.
+    pub(crate) fn times(&self) -> impl Iterator<Item = DateTime> {
+        let day_of = |time| self.time_zone.to_datetime(time).date();
+        let last_day = day_of(self.end);
+        match self.unit {
+            Unit::Day => day_of(self.start)
+                .series(1.day())
+                .take_while(move |day| *day <= last_day)
+                .map(|day| day.to_datetime(Time::midnight())),
         }
     }
 
@@ -51,7 +75,13 @@ impl Period {
         [
             ("startAt", self.start.as_millisecond().to_string()),
             ("endAt", self.end.as_millisecond().to_string()),
-            ("timezone", self.time_zone.clone()),
+            (
+                "timezone",
+                self.time_zone
+                    .iana_name()
+                    .unwrap_or(FALLBACK_TIME_ZONE)
+                    .to_owned(),
+            ),
         ]
     }
 }

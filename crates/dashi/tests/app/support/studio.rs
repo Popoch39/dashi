@@ -11,7 +11,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, Window, platform, px, size,
+    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, Modifiers, MouseMoveEvent, Window,
+    platform, point, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -68,6 +69,21 @@ impl Studio {
 
     pub fn press(&mut self, key: &str) {
         self.act(|window, cx| window.press(key, cx));
+    }
+
+    /// Moves the pointer over the control labelled `label`, at `across` and `down`, shares of its
+    /// width and height.
+    pub fn hover_at(&mut self, label: &str, across: f32, down: f32) {
+        self.act(|window, cx| {
+            let bounds = window.find_by_label(label).bounds();
+            let offset = point(bounds.size.width * across, bounds.size.height * down);
+            let event = MouseMoveEvent {
+                position: bounds.origin + offset,
+                modifiers: Modifiers::default(),
+                pressed_button: None,
+            };
+            window.dispatch_event(event.to_platform_input(), cx);
+        });
     }
 
     /// Fills the Connection form and submits it, from the keyboard.

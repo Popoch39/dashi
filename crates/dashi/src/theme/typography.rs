@@ -9,6 +9,8 @@ use super::fonts::DISPLAY_FAMILY;
 pub const TEXT_SIZE: f32 = 13.;
 /// Labels, hints and secondary lines, in pixels.
 const SMALL_TEXT_SIZE: f32 = 12.;
+/// The axes of a chart, in pixels.
+const AXIS_TEXT_SIZE: f32 = 11.;
 
 /// The sizes of the design, each with its line height. A gpui-kit `Label` has a line height of its
 /// own, meant for body text only: set one of these on every label.
@@ -29,6 +31,11 @@ pub trait Typography: Styled + Sized {
     fn small_text(self) -> Self {
         self.text_size(px(SMALL_TEXT_SIZE))
             .line_height(relative(1.4))
+    }
+
+    /// A value or a date along the axis of a chart, 16 pixels high.
+    fn axis_text(self) -> Self {
+        self.text_size(px(AXIS_TEXT_SIZE)).line_height(px(16.))
     }
 }
 
