@@ -1,0 +1,69 @@
+# A local Umami with sample data, to develop and try Dashi against.
+#
+# Start it, or refresh its data (safe to run again at any time):
+#   docker compose -f dev/umami/compose.yml run --rm seed
+#
+# Stop it and delete its data:
+#   docker compose -f dev/umami/compose.yml down --volumes
+#
+# The oldest supported version, next to the default one:
+#   UMAMI_VERSION=3.4.0 UMAMI_PORT=3340 docker compose -p dashi-dev-340 -f dev/umami/compose.yml run --rm seed
+name: dashi-dev
+
+services:
+  umami:
+    image: ghcr.io/umami-software/umami:${UMAMI_VERSION:-3.5.1}
+    ports:
+      - "127.0.0.1:${UMAMI_PORT:-3300}:3000"
+    environment:
+      DATABASE_URL: postgresql://umami:umami@db:5432/umami
+      APP_SECRET: dashi-development-only
+      DISABLE_TELEMETRY: "1"
+      DISABLE_UPDATES: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    init: true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/api/heartbeat"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: umami
+      POSTGRES_USER: umami
+      POSTGRES_PASSWORD: umami
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server of the first start only listens on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U umami -d umami"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Runs once and prints how to connect. The profile keeps it out of a plain "up".
+  seed:
+    image: postgres:17-alpine
+    profiles: [seed]
+    depends_on:
+      umami:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: umami
+      PGUSER: umami
+      PGPASSWORD: umami
+    volumes:
+      - ./seed.sql:/seed.sql:ro
+    entrypoint: ["psql", "--no-psqlrc", "--quiet", "--tuples-only", "--no-align"]
+    command:
+      - --set=ON_ERROR_STOP=1
+      - --set=server_url=http://localhost:${UMAMI_PORT:-3300}
+      - --file=/seed.sql
+
+volumes:
+  db-data:

@@ -44,6 +44,10 @@ _Avoid_: Session
 One page shown to a Visitor.
 _Avoid_: Pageview, hit
 
+**Traffic**:
+The Visitors and Views of a Website over a Period, point by point, as the chart shows them.
+_Avoid_: Audience, activity, pageviews
+
 **Bounce rate**:
 The share of Visits with a single View and no custom event.
 

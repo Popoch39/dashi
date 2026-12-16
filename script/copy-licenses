@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Copies the licenses that go with the executable to the folder of a package: the one of Dashi and
+# those of the fonts inside it.
+# Usage: script/copy-licenses <folder>
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+folder=${1:?Usage: script/copy-licenses <folder>}
+mkdir -p "$folder"
+cp LICENSE "$folder/LICENSE.txt"
+cp crates/dashi/assets/fonts/inter/OFL.txt "$folder/Inter-OFL.txt"
+cp crates/dashi/assets/fonts/space-grotesk/OFL.txt "$folder/Space-Grotesk-OFL.txt"

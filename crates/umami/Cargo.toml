@@ -1,0 +1,21 @@
+[package]
+name = "umami"
+description = "A read-only client for the API of a self-hosted Umami server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+futures = { version = "0.3", default-features = false, features = ["alloc"] }
+jiff = "1"
+# Both sets of root certificates: a self-hosted Umami often has one from a private authority,
+# which only the system knows.
+reqwest = { version = "0.12", default-features = false, features = [
+    "rustls-tls-native-roots",
+    "rustls-tls-webpki-roots",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
