@@ -4,6 +4,7 @@ use std::time::Duration;
 
 /// The numbers that sum up a Website over a span of time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct KeyFigures {
     /// The distinct people seen.
     pub visitors: u64,
@@ -34,6 +35,7 @@ impl KeyFigures {
 
 /// The Key figures of a Period, with those they are compared to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ComparedKeyFigures {
     /// Over the Period.
     pub current: KeyFigures,

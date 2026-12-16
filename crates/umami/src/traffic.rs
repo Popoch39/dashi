@@ -23,6 +23,7 @@ impl Unit {
 
 /// What came to a Website during one [`Unit`] of a Period.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TrafficPoint {
     /// When the unit starts, in the time zone of the user.
     pub time: DateTime,

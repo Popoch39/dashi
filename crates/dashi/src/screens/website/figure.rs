@@ -54,7 +54,7 @@ pub enum Verdict {
 impl Figure {
     /// The five Key figures, in the order they are shown.
     pub fn all(figures: &ComparedKeyFigures) -> [Self; 5] {
-        let ComparedKeyFigures { current, previous } = figures;
+        let (current, previous) = (&figures.current, &figures.previous);
         [
             Self::count("Visitors", current.visitors, previous.visitors),
             Self::count("Visits", current.visits, previous.visits),
