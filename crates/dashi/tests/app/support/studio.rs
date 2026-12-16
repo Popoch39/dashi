@@ -11,8 +11,9 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Window, platform,
-    point, px, size,
+    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Window,
+    component::{Theme, ThemeMode},
+    platform, point, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -126,8 +127,16 @@ impl Studio {
         }
     }
 
-    /// Saves what the window shows as `name`.png in the folder `SCREENSHOTS` names.
+    /// Saves what the window shows, in each theme, as `name`-light.png and `name`-dark.png in the
+    /// folder `SCREENSHOTS` names. Changing the theme changes nothing else.
     pub fn shoot(&mut self, name: &str) {
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            self.act(|_, cx| Theme::change(mode, None, cx));
+            self.save(&format!("{name}-{}", mode.name()));
+        }
+    }
+
+    fn save(&mut self, name: &str) {
         let folder = env::var_os("SCREENSHOTS").map_or_else(env::temp_dir, PathBuf::from);
         fs::create_dir_all(&folder).expect("the folder of the screenshots is writable");
         self.act(|window, cx| window.render_frame(cx));

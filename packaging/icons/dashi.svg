@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 64 64">
+  <!-- The mark of the app: the D of Space Grotesk Bold on ink. The thin edge keeps it visible on a dark desktop. -->
+  <rect width="64" height="64" rx="20" fill="#0E0F12"/>
+  <rect x=".3" y=".3" width="63.4" height="63.4" rx="19.7" fill="none" stroke="#FFFFFF" stroke-opacity=".2" stroke-width=".6"/>
+  <path transform="translate(18 47) scale(.042857 -.042857)" fill="#FFFFFF" d="M46 0V116H138V584H46V700H334Q475 700 548.5 628.5Q622 557 622 416V284Q622 143 548.5 71.5Q475 0 334 0ZM270 120H336Q416 120 453 162Q490 204 490 280V420Q490 497 453 538.5Q416 580 336 580H270Z"/>
+</svg>

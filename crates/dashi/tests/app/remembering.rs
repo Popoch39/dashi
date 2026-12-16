@@ -204,7 +204,8 @@ fn disconnecting_works_from_the_keyboard_and_leaves_it_on_the_form(cx: &mut Test
 
     dashi.tab_to("More");
     dashi.press("enter");
-    dashi.press("down");
+    // The last of the menu.
+    dashi.press("up");
     dashi.press("enter");
     assert!(dashi.has(&title));
     dashi.tab_to("Disconnect");

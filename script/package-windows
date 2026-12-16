@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Packages Dashi for Windows: dist/dashi-<version>-<target>.zip, with Dashi.exe, which runs from
+# wherever it is unpacked. Runs in Git Bash, and needs 7z.
+# Usage: script/package-windows <target> [<executable>]
+# The executable is by default the one of cargo build --release --locked --target <target>.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+target=${1:?Usage: script/package-windows <target> [<executable>]}
+executable=${2:-target/$target/release/dashi.exe}
+version=$(script/version)
+name="dashi-$version-$target"
+stage="dist/$name"
+
+rm -rf "$stage" "dist/$name.zip"
+mkdir -p "$stage"
+cp "$executable" "$stage/Dashi.exe"
+script/copy-licenses "$stage/licenses"
+
+(cd dist && 7z a -tzip "$name.zip" "$name" > /dev/null)
+rm -rf "$stage"
+echo "dist/$name.zip"

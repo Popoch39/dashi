@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::{
     Animation, AnimationElement, AnimationExt as _, App, ElementId, IntoElement, Styled, Window,
     base::{Easing, Interpolate, Transition, TransitionId, transition},
+    component::Theme,
     ease_in_out, px,
 };
 
@@ -84,6 +85,9 @@ impl Entrance {
 
 /// Eases a value of a control, such as its fill, towards `target`. Keyed by `id`. It notifies the
 /// current view on every frame of the change, so call it in a cached view.
+///
+/// A change of theme is no change of the control: everything takes its new colours at once, in a
+/// single frame, rather than each control on its own.
 pub fn ease_control<T>(
     id: impl Into<TransitionId>,
     target: T,
@@ -93,6 +97,7 @@ pub fn ease_control<T>(
 where
     T: Interpolate + PartialEq + 'static,
 {
+    let id = (id.into(), Theme::global(cx).mode.name());
     let policy = Transition::new(CONTROL).easing(EASE);
     transition(id, target, policy, window, cx)
 }

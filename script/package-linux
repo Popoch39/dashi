@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Packages Dashi for Linux: dist/dashi-<version>-<target>.tar.gz, with the executable, its desktop
+# entry, its icons and install.sh.
+# Usage: script/package-linux <target> [<executable>]
+# The executable is by default the one of cargo build --release --locked --target <target>.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+target=${1:?Usage: script/package-linux <target> [<executable>]}
+executable=${2:-target/$target/release/dashi}
+version=$(script/version)
+name="dashi-$version-$target"
+stage="dist/$name"
+
+rm -rf "$stage"
+mkdir -p "$stage/icons"
+install -m755 "$executable" "$stage/dashi"
+install -m755 packaging/linux/install.sh "$stage/install.sh"
+install -m644 packaging/linux/io.github.popoch39.Dashi.desktop "$stage/"
+install -m644 packaging/icons/dashi.svg packaging/icons/dashi-*.png "$stage/icons/"
+script/copy-licenses "$stage/licenses"
+
+tar -C dist --owner=0 --group=0 -czf "dist/$name.tar.gz" "$name"
+rm -rf "$stage"
+echo "dist/$name.tar.gz"

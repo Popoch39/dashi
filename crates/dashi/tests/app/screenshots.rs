@@ -374,7 +374,7 @@ fn disconnecting() {
     studio.tab_to("More");
     studio.shoot("home-menu-focused");
     studio.press("enter");
-    studio.press("down");
+    studio.press("up");
     studio.shoot("home-menu");
     studio.press("enter");
     studio.shoot("disconnecting");

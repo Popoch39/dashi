@@ -8,6 +8,7 @@ pub mod environment;
 pub mod services;
 pub mod theme;
 
+mod appearance;
 mod components;
 mod connections;
 mod format;
@@ -15,3 +16,4 @@ mod preferences;
 mod refresh;
 mod root_view;
 mod screens;
+mod window_icon;

@@ -27,9 +27,9 @@ const SELECTION_ALPHA: u32 = 0x33;
 /// When the fonts cannot be read.
 pub fn install(cx: &mut App) -> anyhow::Result<()> {
     fonts::register(cx)?;
-    let light = Rc::new(config(Palette::of(cx)));
     Theme::update(cx, |theme| {
-        theme.light_theme = light;
+        theme.light_theme = Rc::new(config(ThemeMode::Light));
+        theme.dark_theme = Rc::new(config(ThemeMode::Dark));
         theme.motion.duration_fast = QUICK;
         theme.motion.duration_normal = CONTROL;
         theme.motion.duration_slow = SLOW;
@@ -37,19 +37,28 @@ pub fn install(cx: &mut App) -> anyhow::Result<()> {
         theme.motion.easing_exit = EASE;
         theme.motion.easing_move = EASE;
     });
-    // Loads the theme just registered. A theme edited in place would not survive the next change
-    // of mode.
+    // Loads a theme just registered. A theme edited in place would not survive the next change of
+    // mode.
     Theme::change(ThemeMode::Light, None, cx);
     Ok(())
 }
 
-/// The colour slots gpui-kit components read, pointed at `palette`. gpui-kit's "accent" is the
-/// fill of a hovered item, not a brand colour: the accent of the design is its "primary".
-fn config(palette: &Palette) -> ThemeConfig {
+/// Puts the light or the dark theme in force, and redraws every window if it was the other one.
+pub fn set_mode(mode: ThemeMode, cx: &mut App) {
+    if Theme::global(cx).mode != mode {
+        Theme::change(mode, None, cx);
+    }
+}
+
+/// The colour slots gpui-kit components read, pointed at the palette of `mode`. gpui-kit's
+/// "accent" is the fill of a hovered item, not a brand colour: the accent of the design is its
+/// "primary".
+fn config(mode: ThemeMode) -> ThemeConfig {
+    let palette = Palette::of_mode(mode);
     let color = |color: u32| Some(SharedString::from(format!("#{color:06x}")));
     let mut config = ThemeConfig::default();
-    config.name = "Dashi light".into();
-    config.mode = ThemeMode::Light;
+    config.name = format!("Dashi {}", mode.name()).into();
+    config.mode = mode;
     config.font_family = Some(TEXT_FAMILY.into());
     config.font_size = Some(TEXT_SIZE);
     config.radius = Some(RADIUS_CONTROL as usize);
@@ -76,5 +85,9 @@ fn config(palette: &Palette) -> ThemeConfig {
     colors.primary_foreground = color(palette.on_accent);
     colors.danger = color(palette.error);
     colors.warning = color(palette.warning);
+    colors.scrollbar_thumb = color(palette.border_strong);
+    colors.scrollbar_thumb_hover = color(palette.text_muted);
+    colors.overlay = Some(format!("#{:08x}", palette.overlay).into());
+    colors.window_border = color(palette.border);
     config
 }

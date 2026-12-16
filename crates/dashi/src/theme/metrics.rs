@@ -42,14 +42,19 @@ pub fn segment_shadow(cx: &App) -> Vec<BoxShadow> {
 }
 
 fn close_shadow(opacity: f32, cx: &App) -> Vec<BoxShadow> {
-    let ink: Hsla = rgb(Palette::of(cx).primary).into();
-    vec![BoxShadow::new(px(0.), px(1.), ink.opacity(opacity)).blur_radius(px(1.))]
+    vec![BoxShadow::new(px(0.), px(1.), shade(opacity, cx)).blur_radius(px(1.))]
+}
+
+/// The colour of a shadow that the design makes this dark.
+fn shade(opacity: f32, cx: &App) -> Hsla {
+    let palette = Palette::of(cx);
+    let shadow: Hsla = rgb(palette.shadow).into();
+    shadow.opacity(opacity * palette.shadow_strength)
 }
 
 /// The shadow of what floats above the page, such as a tooltip.
 pub fn floating_shadow(cx: &App) -> Vec<BoxShadow> {
-    let ink: Hsla = rgb(Palette::of(cx).primary).into();
-    let [wide, close] = FLOATING_SHADOW_OPACITIES.map(|opacity| ink.opacity(opacity));
+    let [wide, close] = FLOATING_SHADOW_OPACITIES.map(|opacity| shade(opacity, cx));
     vec![
         BoxShadow::new(px(0.), px(18.), wide).blur_radius(px(20.)),
         BoxShadow::new(px(0.), px(2.), close).blur_radius(px(3.)),
@@ -58,10 +63,9 @@ pub fn floating_shadow(cx: &App) -> Vec<BoxShadow> {
 
 /// The shadow of a surface `lift` of the way up, from 0 at rest to 1.
 pub fn lifting_shadow(lift: f32, cx: &App) -> Vec<BoxShadow> {
-    let ink: Hsla = rgb(Palette::of(cx).primary).into();
     let mut shadows = resting_shadow(cx);
     if lift > 0. {
-        let lifted = ink.opacity(LIFTED_SHADOW_OPACITY * lift);
+        let lifted = shade(LIFTED_SHADOW_OPACITY * lift, cx);
         shadows.push(
             BoxShadow::new(px(0.), px(14.), lifted)
                 .blur_radius(px(14.))

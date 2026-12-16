@@ -7,8 +7,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent, TestAppContext,
-    VisualTestContext, point, px, size,
+    AnyWindowHandle, Decorations, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent,
+    TestAppContext, VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
 
@@ -127,6 +127,44 @@ impl Dashi {
     pub fn resize(&mut self, width: f32, height: f32) {
         self.cx.simulate_resize(size(px(width), px(height)));
         self.cx.run_until_parked();
+    }
+
+    /// Turns the desktop dark, or light, while the app runs.
+    pub fn turn_system_dark(&mut self, is_dark: bool) {
+        self.machine.turn_dark(is_dark);
+        // gpui tells its test windows of a change of decorations only. That calls what a change of
+        // appearance calls.
+        let window = self.cx.update(|window, _| window.window_handle());
+        self.cx
+            .simulate_window_decorations_change(window, Decorations::Server);
+        self.cx.run_until_parked();
+    }
+
+    /// Every surface on screen with its colours, without forcing a redraw: a view that kept the
+    /// colours of another theme still shows them here.
+    pub fn surfaces(&mut self) -> Vec<String> {
+        let quads = self.cx.update(|window, _| window.painted_quads());
+        quads
+            .iter()
+            .map(|quad| {
+                format!(
+                    "{:?} {:?} {:?}",
+                    quad.bounds, quad.background, quad.border_color
+                )
+            })
+            .collect()
+    }
+
+    /// Whether the ground of the window is dark.
+    #[track_caller]
+    pub fn is_dark(&mut self) -> bool {
+        let quads = self.cx.update(|window, _| window.painted_quads());
+        let ground = quads
+            .iter()
+            .filter_map(|quad| quad.background.as_solid())
+            .find(|color| color.is_opaque())
+            .expect("the window has a ground");
+        ground.l < 0.5
     }
 
     /// Moves the test clock, timers and time of day together.
