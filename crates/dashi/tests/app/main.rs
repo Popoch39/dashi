@@ -1,0 +1,8 @@
+//! Every behaviour of Dashi, tested at its one seam: the real app, in a headless window, against
+//! a simulated Umami. The tests do what a user does, and check what is shown and what the Server
+//! received.
+
+mod connecting;
+mod screenshots;
+mod support;
+mod website_list;

@@ -1,0 +1,209 @@
+//! A simulated Umami, over real HTTP. It behaves as the servers the API was confirmed against: the
+//! tests say what it holds and how it fares, not what it answers.
+
+mod answers;
+mod teams;
+mod websites;
+
+use std::{
+    sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
+};
+
+use tokio::runtime::{Builder, Runtime};
+use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
+
+pub use teams::Role;
+use teams::{Team, TeamId};
+use websites::Website;
+
+/// wiremock serves from a thread of its own; the runtime only drives the calls that set it up.
+pub struct Umami {
+    runtime: Runtime,
+    server: MockServer,
+    state: Arc<Mutex<State>>,
+}
+
+/// The versions whose answers differ.
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum Version {
+    /// The oldest supported one.
+    V3_4_0,
+    #[default]
+    V3_5_1,
+}
+
+/// What the simulated Umami holds, and how it fares.
+#[derive(Default)]
+struct State {
+    version: Version,
+    /// The sub-path it lives under, such as `/analytics`.
+    base_path: String,
+    websites: Vec<Website>,
+    teams: Vec<Team>,
+    /// The most rows it puts in a page, whatever is asked.
+    page_limit: Option<usize>,
+    delay: Duration,
+    trouble: Option<Trouble>,
+}
+
+/// What can go wrong.
+enum Trouble {
+    /// Every route answers this status.
+    Down(u16),
+    /// The routes of the teams answer this status.
+    TeamsDown(u16),
+    /// Every route redirects to another address.
+    Moved(String),
+}
+
+impl Umami {
+    /// The one API key it accepts.
+    pub const API_KEY: &str = "umami_TestOnly0000000000000000000000";
+
+    /// Starts a v3.5.1 that holds nothing.
+    pub fn start() -> Self {
+        let runtime = Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime for the simulated Umami");
+        let state = Arc::<Mutex<State>>::default();
+        let server = runtime.block_on(async {
+            let server = MockServer::start().await;
+            Mock::given(matchers::any())
+                .respond_with(Routes(state.clone()))
+                .mount(&server)
+                .await;
+            server
+        });
+        Self {
+            runtime,
+            server,
+            state,
+        }
+    }
+
+    /// Its URL, without a trailing slash.
+    pub fn url(&self) -> String {
+        format!("{}{}", self.server.uri(), self.state().base_path)
+    }
+
+    pub fn set_version(&self, version: Version) {
+        self.state().version = version;
+    }
+
+    /// Moves it under a sub-path, such as `/analytics`.
+    pub fn set_base_path(&self, path: &str) {
+        self.state().base_path = path.to_owned();
+    }
+
+    /// Makes it put at most `rows` rows in a page, whatever is asked.
+    pub fn limit_pages(&self, rows: usize) {
+        self.state().page_limit = Some(rows);
+    }
+
+    /// Makes every answer take `delay`.
+    pub fn slow_down(&self, delay: Duration) {
+        self.state().delay = delay;
+    }
+
+    /// Makes every route answer `status`.
+    pub fn break_down(&self, status: u16) {
+        self.state().trouble = Some(Trouble::Down(status));
+    }
+
+    /// Makes the routes of the teams answer `status`.
+    pub fn break_teams(&self, status: u16) {
+        self.state().trouble = Some(Trouble::TeamsDown(status));
+    }
+
+    /// Makes every route redirect to the same one under `url`.
+    pub fn redirect_to(&self, url: String) {
+        self.state().trouble = Some(Trouble::Moved(url));
+    }
+
+    /// Ends the trouble it was in.
+    pub fn recover(&self) {
+        self.state().trouble = None;
+    }
+
+    /// Adds a Website of the user.
+    pub fn add_website(&self, name: &str, domain: impl Into<Option<&'static str>>) {
+        self.insert_website(name, domain.into(), None);
+    }
+
+    /// Adds a team the user belongs to.
+    pub fn add_team(&self, name: &str, role: Role) -> TeamId {
+        let mut state = self.state();
+        let team = Team::new(state.teams.len(), name, role);
+        let id = team.id();
+        state.teams.push(team);
+        id
+    }
+
+    /// Adds a Website of `team`.
+    pub fn add_team_website(&self, team: &TeamId, name: &str, domain: &'static str) {
+        self.insert_website(name, Some(domain), Some(team.clone()));
+    }
+
+    fn insert_website(&self, name: &str, domain: Option<&str>, team: Option<TeamId>) {
+        let mut state = self.state();
+        let website = Website::new(state.websites.len(), name, domain, team);
+        state.websites.push(website);
+    }
+
+    /// The path of every request received, in order.
+    pub fn requested_paths(&self) -> Vec<String> {
+        self.runtime
+            .block_on(self.server.received_requests())
+            .expect("wiremock records the requests")
+            .iter()
+            .map(|request| request.url.path().to_owned())
+            .collect()
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        lock(&self.state)
+    }
+}
+
+fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
+    state.lock().expect("no test panics holding the state")
+}
+
+/// Answers every request from the state of the moment.
+struct Routes(Arc<Mutex<State>>);
+
+impl Respond for Routes {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        let state = lock(&self.0);
+        route(&state, request).set_delay(state.delay)
+    }
+}
+
+fn route(state: &State, request: &Request) -> ResponseTemplate {
+    let Some(path) = request.url.path().strip_prefix(&state.base_path) else {
+        return answers::not_found();
+    };
+    match &state.trouble {
+        Some(Trouble::Down(status)) => return ResponseTemplate::new(*status),
+        Some(Trouble::TeamsDown(status)) if path.contains("/teams") => {
+            return ResponseTemplate::new(*status);
+        }
+        Some(Trouble::Moved(url)) => {
+            return ResponseTemplate::new(308)
+                .insert_header("location", format!("{url}{path}").as_str());
+        }
+        _ => {}
+    }
+    if !answers::is_authorized(request) {
+        return answers::unauthorized();
+    }
+    let segments: Vec<_> = path.split('/').skip(1).collect();
+    match segments.as_slice() {
+        ["api", "websites"] => websites::list(state, request),
+        ["api", "me", "teams"] => teams::list(state, request),
+        ["api", "teams", team, "websites"] => websites::list_of_team(state, team, request),
+        _ => answers::not_found(),
+    }
+}

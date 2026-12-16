@@ -1,0 +1,142 @@
+//! The app under test, driven as a user drives it.
+
+use std::{
+    thread,
+    time::{Duration, Instant},
+};
+
+use dashi::app;
+use gpui_kit::{
+    AnyWindowHandle, Modifiers, Role, TestAppContext, VisualTestContext, px, size,
+    test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
+};
+
+use super::{machine::Machine, umami::Umami};
+
+/// Real time given to a real HTTP answer. Never reached when the app works.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// The app in its window, with the Umami it can connect to.
+pub struct Dashi {
+    cx: VisualTestContext,
+    pub umami: Umami,
+    _machine: Machine,
+}
+
+impl Dashi {
+    /// Starts the app as `main` does, on a machine where it never ran.
+    pub fn open(cx: &mut TestAppContext) -> Self {
+        // Answers come from the threads of the network runtime, which the test scheduler takes
+        // for a mistake unless it may park.
+        cx.executor().allow_parking();
+        // An app of its own, as in a process of its own: a test can open several.
+        let cx = &mut cx.new_app();
+        let machine = Machine::new();
+        let environment = machine.environment(cx.executor());
+        cx.update(|cx| {
+            app::install(environment, cx).expect("the app starts");
+            // Animations end at once: no test waits for one.
+            cx.set_reduce_motion(true);
+            app::open(cx).detach();
+        });
+        cx.run_until_parked();
+        let window: AnyWindowHandle = cx.windows()[0];
+        let mut dashi = Self {
+            cx: VisualTestContext::from_window(window, cx),
+            umami: Umami::start(),
+            _machine: machine,
+        };
+        // Test windows open inactive, whatever their options say.
+        dashi.cx.update(|window, _| window.activate_window());
+        dashi.cx.run_until_parked();
+        dashi
+    }
+
+    /// Fills the Connection form for the simulated Umami and submits it.
+    #[track_caller]
+    pub fn connect(&mut self) {
+        let url = self.umami.url();
+        self.connect_to(&url);
+    }
+
+    /// Fills the Connection form with `url` and the right API key, and submits it.
+    #[track_caller]
+    pub fn connect_to(&mut self, url: &str) {
+        self.type_in("Server URL", url);
+        self.type_in("API key", Umami::API_KEY);
+        self.click("Connect");
+    }
+
+    /// Waits in real time, without moving the test clock, until `text` is shown. Only for what
+    /// comes from the network: everything else is done when an action returns.
+    ///
+    /// Wait for a text only the awaited answer brings: one already there returns at once.
+    #[track_caller]
+    pub fn wait_for_text(&mut self, text: &str) {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            self.cx.run_until_parked();
+            if self.shows(text) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{text:?} never came. Shown: {:#?}",
+                self.texts()
+            );
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Makes the window tall enough to show a long list whole.
+    pub fn make_room(&mut self) {
+        self.cx.simulate_resize(size(px(1200.), px(10_000.)));
+        self.cx.run_until_parked();
+    }
+
+    /// The texts on screen, without forcing a redraw: a view that forgot to notify still shows
+    /// its old text here. Only a gpui-kit `Label` is seen.
+    pub fn texts(&mut self) -> Vec<String> {
+        self.cx
+            .update(|window, _| window.elements())
+            .iter()
+            .filter(|element| element.role() == Some(Role::Label) && element.visible())
+            .filter_map(|element| element.value().map(str::to_owned))
+            .collect()
+    }
+
+    pub fn shows(&mut self, text: &str) -> bool {
+        self.texts().iter().any(|shown| shown == text)
+    }
+
+    /// The one control labelled `label`.
+    #[track_caller]
+    pub fn find(&mut self, label: &str) -> ElementSnapshot {
+        self.cx.update(|window, _| window.find_by_label(label))
+    }
+
+    #[track_caller]
+    pub fn click(&mut self, label: &str) {
+        let center = self.find(label).bounds().center();
+        self.cx.simulate_click(center, Modifiers::default());
+    }
+
+    /// Presses a key, such as `enter`, where the keyboard focus is.
+    pub fn press(&mut self, key: &str) {
+        self.cx
+            .update(|window, cx| TestWindowExt::press(window, key, cx));
+        self.cx.run_until_parked();
+    }
+
+    /// Focuses the field labelled `label` by clicking it, then types.
+    #[track_caller]
+    pub fn type_in(&mut self, label: &str, text: &str) {
+        self.click(label);
+        self.type_text(text);
+    }
+
+    /// Types where the keyboard focus is.
+    pub fn type_text(&mut self, text: &str) {
+        self.cx.simulate_input(text);
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "dashi"
+description = "A desktop client that shows the analytics of a self-hosted Umami server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow = "1"
+gpui-kit = "1.0.0"
+jiff = "1"
+keyring = "4"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
+umami = { path = "../umami" }
+
+[dev-dependencies]
+gpui-kit = { version = "1.0.0", features = ["test-support"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros"] }
+wiremock = "0.6"
