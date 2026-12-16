@@ -98,7 +98,7 @@ impl Client {
         let answer: Pageviews = self.get_of_website(id, "pageviews", &query).await?;
         let (visitors, views) = (by_time(answer.sessions), by_time(answer.pageviews));
         let at = |counts: &HashMap<_, _>, time| counts.get(&time).copied().unwrap_or_default();
-        let points = period.times().map(|time| TrafficPoint {
+        let points = period.times().into_iter().map(|time| TrafficPoint {
             time,
             visitors: at(&visitors, time),
             views: at(&views, time),

@@ -109,6 +109,16 @@ impl Dashi {
         }
     }
 
+    /// Lets `duration` pass in real time, for an answer that must change nothing.
+    pub fn linger(&mut self, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        while Instant::now() < deadline {
+            self.cx.run_until_parked();
+            thread::sleep(Duration::from_millis(2));
+        }
+        self.cx.run_until_parked();
+    }
+
     /// Makes the window tall enough to show a long list whole.
     pub fn make_room(&mut self) {
         self.resize(1200., 10_000.);
@@ -150,6 +160,18 @@ impl Dashi {
 
     pub fn shows(&mut self, text: &str) -> bool {
         self.texts().iter().any(|shown| shown == text)
+    }
+
+    /// What the tooltip says, in words.
+    #[track_caller]
+    pub fn tooltip(&mut self) -> String {
+        let elements = self.cx.update(|window, _| window.elements());
+        let is_tooltip = |element: &&ElementSnapshot| element.role() == Some(Role::Tooltip);
+        let tooltip = elements.iter().find(is_tooltip).expect("a tooltip");
+        tooltip
+            .label()
+            .expect("a tooltip says something")
+            .to_owned()
     }
 
     /// The one control labelled `label`.

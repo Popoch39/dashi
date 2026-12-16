@@ -9,22 +9,22 @@ mod tooltip;
 use std::{rc::Rc, sync::Arc};
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _,
-    Task, TestSupportExt as _, Window,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled as _, Subscription, Task, TestSupportExt as _, Window,
     component::{h_flex, label::Label},
     div, px, relative, rgb,
 };
-use umami::{Client, Error, Period, TrafficPoint, Unit};
+use umami::{Client, Error, TrafficPoint, Unit};
 
-use super::failure::Failure;
+use super::{failure::Failure, period_choice::PeriodChoice};
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel, placeholder},
     connections::ask_server,
     environment::Environment,
     format,
     theme::{
-        motion::{fade_in, pulse},
+        motion::{pulse, successive},
         palette::Palette,
         typography::Typography as _,
     },
@@ -49,7 +49,7 @@ const TICK_WIDTH: f32 = 56.;
 
 enum State {
     Loading,
-    Loaded(Rc<Chart>),
+    Loaded(PeriodChoice, Rc<Chart>),
     Failed(Failure),
 }
 
@@ -57,16 +57,26 @@ enum State {
 pub struct TrafficPanel {
     client: Arc<Client>,
     website_id: String,
+    chosen: Entity<PeriodChoice>,
     state: State,
     /// The last request. A new one takes its place and cancels it.
     request: Option<Task<()>>,
+    _changes: Subscription,
 }
 
 impl TrafficPanel {
-    pub fn new(client: Arc<Client>, website_id: String, cx: &mut Context<Self>) -> Self {
+    /// The panel of the Website `website_id`, over the Period `chosen` at any time.
+    pub fn new(
+        client: Arc<Client>,
+        website_id: String,
+        chosen: Entity<PeriodChoice>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut panel = Self {
             client,
             website_id,
+            _changes: cx.observe(&chosen, |panel, _, cx| panel.load(cx)),
+            chosen,
             state: State::Loading,
             request: None,
         };
@@ -82,15 +92,18 @@ impl TrafficPanel {
             .h(px(height))
     }
 
-    /// Asks for the traffic up to now.
+    /// Asks for the traffic over the Period chosen, up to now. What is shown stays until the answer.
     fn load(&mut self, cx: &mut Context<Self>) {
         let (client, website_id) = (self.client.clone(), self.website_id.clone());
-        let period = Period::last_7_days(&Environment::now(cx));
+        let choice = *self.chosen.read(cx);
+        let period = choice.ending(&Environment::now(cx));
         let unit = period.unit();
-        self.state = State::Loading;
+        if !matches!(self.state, State::Loaded(..)) {
+            self.state = State::Loading;
+        }
         self.request = Some(ask_server(
             async move { client.traffic(&website_id, &period).await },
-            move |panel: &mut Self, answer, cx| panel.receive(answer, unit, cx),
+            move |panel: &mut Self, answer, cx| panel.receive(answer, choice, unit, cx),
             cx,
         ));
         cx.notify();
@@ -99,11 +112,12 @@ impl TrafficPanel {
     fn receive(
         &mut self,
         answer: Result<Vec<TrafficPoint>, Error>,
+        choice: PeriodChoice,
         unit: Unit,
         cx: &mut Context<Self>,
     ) {
         self.state = match answer {
-            Ok(points) => State::Loaded(Rc::new(Chart::new(&points, unit))),
+            Ok(points) => State::Loaded(choice, Rc::new(Chart::new(&points, choice, unit))),
             Err(error) => State::Failed(Failure::new("Couldn’t load the chart", &error)),
         };
         cx.notify();
@@ -119,7 +133,11 @@ impl Render for TrafficPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match &self.state {
             State::Loading => loading(cx),
-            State::Loaded(chart) => loaded(chart, cx),
+            State::Loaded(choice, chart) => {
+                let is_outdated = choice != self.chosen.read(cx);
+                let id = ("chart", *choice as usize);
+                successive(loaded(chart, cx), id, is_outdated).into_any_element()
+            }
             State::Failed(failure) => Self::failed(failure, cx),
         };
         panel(cx)
@@ -148,11 +166,11 @@ fn loading(cx: &App) -> AnyElement {
     pulse(div().child(chart), "pulse").into_any_element()
 }
 
-fn loaded(chart: &Rc<Chart>, cx: &App) -> AnyElement {
+fn loaded(chart: &Rc<Chart>, cx: &App) -> Div {
     let plot = div()
         .id("chart")
         .role(Role::Image)
-        .aria_label("Visitors and Views day by day")
+        .aria_label(chart.description)
         .test_support()
         .absolute()
         .top_0()
@@ -160,13 +178,12 @@ fn loaded(chart: &Rc<Chart>, cx: &App) -> AnyElement {
         .left(px(VALUE_AXIS_WIDTH))
         .right_0()
         .child(TrafficPlot::new(chart.clone()));
-    let content = div()
+    div()
         .relative()
         .size_full()
         .child(value_axis(chart, cx))
         .child(time_axis(chart, cx))
-        .child(plot);
-    fade_in(content, "chart").into_any_element()
+        .child(plot)
 }
 
 /// The value of each line of the grid, beside it.
@@ -186,11 +203,11 @@ fn value_axis(chart: &Chart, cx: &App) -> impl IntoElement + use<> {
         .children(ticks)
 }
 
-/// The date of each point, under it.
+/// The dates and times, each under its point.
 fn time_axis(chart: &Chart, cx: &App) -> impl IntoElement + use<> {
-    let ticks = chart.points.iter().enumerate().map(|(index, point)| {
-        tick(point.tick.clone(), cx)
-            .left(relative(chart.position_of(index)))
+    let ticks = chart.ticks.iter().map(|(index, text)| {
+        tick(text.clone(), cx)
+            .left(relative(chart.position_of(*index)))
             .ml(px(-TICK_WIDTH / 2.))
             .w(px(TICK_WIDTH))
             .text_center()

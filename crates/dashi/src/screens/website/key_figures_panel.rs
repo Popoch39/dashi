@@ -3,25 +3,26 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, Render, Role, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Task,
-    TestSupportExt as _, Window,
+    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, Role, StatefulInteractiveElement as _, StyleRefinement,
+    Styled as _, Subscription, Task, TestSupportExt as _, Window,
     component::{label::Label, v_flex},
     div, px, rgb,
 };
-use umami::{Client, ComparedKeyFigures, Error, Period};
+use umami::{Client, ComparedKeyFigures, Error};
 
 use super::{
     failure::Failure,
     figure::Figure,
     figure_cell::{self, figure_cell, loading_cell},
+    period_choice::PeriodChoice,
 };
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel},
     connections::ask_server,
     environment::Environment,
     theme::{
-        motion::{fade_in, pulse},
+        motion::{pulse, successive},
         palette::Palette,
         typography::Typography as _,
     },
@@ -40,7 +41,7 @@ const CAPTION_HEIGHT: f32 = 17.;
 
 enum State {
     Loading,
-    Loaded(Box<[Figure; COUNT as usize]>),
+    Loaded(PeriodChoice, Box<[Figure; COUNT as usize]>),
     Failed(Failure),
 }
 
@@ -48,16 +49,26 @@ enum State {
 pub struct KeyFiguresPanel {
     client: Arc<Client>,
     website_id: String,
+    chosen: Entity<PeriodChoice>,
     state: State,
     /// The last request. A new one takes its place and cancels it.
     request: Option<Task<()>>,
+    _changes: Subscription,
 }
 
 impl KeyFiguresPanel {
-    pub fn new(client: Arc<Client>, website_id: String, cx: &mut Context<Self>) -> Self {
+    /// The panel of the Website `website_id`, over the Period `chosen` at any time.
+    pub fn new(
+        client: Arc<Client>,
+        website_id: String,
+        chosen: Entity<PeriodChoice>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut panel = Self {
             client,
             website_id,
+            _changes: cx.observe(&chosen, |panel, _, cx| panel.load(cx)),
+            chosen,
             state: State::Loading,
             request: None,
         };
@@ -76,22 +87,30 @@ impl KeyFiguresPanel {
             .h(px(height))
     }
 
-    /// Asks for the figures up to now.
+    /// Asks for the figures of the Period chosen, up to now. Those shown stay until the answer.
     fn load(&mut self, cx: &mut Context<Self>) {
         let (client, website_id) = (self.client.clone(), self.website_id.clone());
-        let period = Period::last_7_days(&Environment::now(cx));
-        self.state = State::Loading;
+        let choice = *self.chosen.read(cx);
+        let period = choice.ending(&Environment::now(cx));
+        if !matches!(self.state, State::Loaded(..)) {
+            self.state = State::Loading;
+        }
         self.request = Some(ask_server(
             async move { client.key_figures(&website_id, &period).await },
-            Self::receive,
+            move |panel: &mut Self, answer, cx| panel.receive(answer, choice, cx),
             cx,
         ));
         cx.notify();
     }
 
-    fn receive(&mut self, answer: Result<ComparedKeyFigures, Error>, cx: &mut Context<Self>) {
+    fn receive(
+        &mut self,
+        answer: Result<ComparedKeyFigures, Error>,
+        choice: PeriodChoice,
+        cx: &mut Context<Self>,
+    ) {
         self.state = match answer {
-            Ok(figures) => State::Loaded(Box::new(Figure::all(&figures))),
+            Ok(figures) => State::Loaded(choice, Box::new(Figure::all(&figures))),
             Err(error) => State::Failed(Failure::new("Couldn’t load the key figures", &error)),
         };
         cx.notify();
@@ -108,7 +127,11 @@ impl Render for KeyFiguresPanel {
         let columns = columns(window);
         panel(cx).child(match &self.state {
             State::Loading => loading(columns, cx),
-            State::Loaded(figures) => loaded(figures.as_slice(), columns, cx),
+            State::Loaded(choice, figures) => {
+                let is_outdated = choice != self.chosen.read(cx);
+                let content = loaded(figures.as_slice(), *choice, columns, cx);
+                successive(content, ("figures", *choice as usize), is_outdated).into_any_element()
+            }
             State::Failed(failure) => Self::failed(failure, cx),
         })
     }
@@ -125,14 +148,13 @@ fn loading(columns: u16, cx: &App) -> AnyElement {
     pulse(div().child(cells), "pulse").into_any_element()
 }
 
-fn loaded(figures: &[Figure], columns: u16, cx: &App) -> AnyElement {
+fn loaded(figures: &[Figure], choice: PeriodChoice, columns: u16, cx: &App) -> Div {
     let cells = grid(columns).children(figures.iter().map(|figure| figure_cell(figure, cx)));
-    let caption = Label::new("Compared with the previous 7 days")
+    let caption = Label::new(format!("Compared with the previous {}", choice.label()))
         .truncate()
         .small_text()
         .text_color(rgb(Palette::of(cx).text_muted));
-    let content = v_flex().gap(px(CAPTION_GAP)).child(cells).child(caption);
-    fade_in(content, "figures").into_any_element()
+    v_flex().gap(px(CAPTION_GAP)).child(cells).child(caption)
 }
 
 fn grid(columns: u16) -> Div {

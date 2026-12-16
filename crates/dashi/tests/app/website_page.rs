@@ -353,9 +353,7 @@ fn key_figures_that_fail_say_why_and_can_be_asked_again(cx: &mut TestAppContext)
     assert!(dashi.shows("shop.example"));
 
     dashi.umami.recover();
-    dashi.press("tab");
-    dashi.press("tab");
-    assert_eq!(dashi.find("Try again").focused(), Some(true));
+    dashi.tab_to("Try again");
     dashi.press("enter");
     dashi.wait_for_text("3,985");
     assert!(!dashi.shows("Couldn’t load the key figures"));

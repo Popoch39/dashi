@@ -3,7 +3,7 @@
 use gpui_kit::SharedString;
 use umami::{TrafficPoint, Unit};
 
-use super::series::Series;
+use super::{super::period_choice::PeriodChoice, series::Series};
 use crate::format;
 
 /// How many steps the value axis has, above zero.
@@ -11,26 +11,33 @@ const STEPS: u64 = 4;
 
 /// The traffic of a Website over a Period, ready to be drawn.
 pub struct Chart {
+    /// What it shows, for who does not see it.
+    pub description: &'static str,
     /// Oldest first.
     pub points: Vec<Point>,
+    /// The dates or times under the axis, each with the number of its point.
+    pub ticks: Vec<(usize, SharedString)>,
     /// The value from one line of the grid to the next.
     step: u64,
 }
 
 pub struct Point {
-    /// The date under the axis: `Sun 13`.
-    pub tick: SharedString,
-    /// The date in full: `Sunday, December 13`.
+    /// The date in full: `Sunday, December 13`, with the hour if the point lasts one.
     pub title: SharedString,
     pub visitors: u64,
     pub views: u64,
 }
 
 impl Chart {
-    /// The chart of `points`, which last a `unit` each.
-    pub fn new(points: &[TrafficPoint], unit: Unit) -> Self {
+    /// The chart of `points`, which last a `unit` each, over the Period `choice`.
+    pub fn new(points: &[TrafficPoint], choice: PeriodChoice, unit: Unit) -> Self {
         let highest = points.iter().map(|point| point.visitors.max(point.views));
         Self {
+            description: match unit {
+                Unit::Hour => "Visitors and Views hour by hour",
+                Unit::Day => "Visitors and Views day by day",
+            },
+            ticks: ticks(points, choice),
             step: round_step(highest.max().unwrap_or_default()),
             points: points.iter().map(|point| Point::new(point, unit)).collect(),
         }
@@ -64,12 +71,17 @@ impl Chart {
 
 impl Point {
     fn new(point: &TrafficPoint, unit: Unit) -> Self {
-        let (tick, title) = match unit {
-            Unit::Day => ("%a %-d", "%A, %B %-d"),
+        let date = point.time.strftime("%A, %B %-d");
+        let title = match unit {
+            Unit::Hour => {
+                let hour = point.time.hour();
+                let next = (hour + 1) % 24;
+                format!("{date}, {hour:02}:00–{next:02}:00")
+            }
+            Unit::Day => date.to_string(),
         };
         Self {
-            tick: point.time.strftime(tick).to_string().into(),
-            title: point.time.strftime(title).to_string().into(),
+            title: title.into(),
             visitors: point.visitors,
             views: point.views,
         }
@@ -86,6 +98,22 @@ impl Point {
         });
         format!("{}: {visitors}, {views}", self.title).into()
     }
+}
+
+/// The dates or times that fit under the axis, such as `14:00`, `Sun 13` or `Dec 13`. They are
+/// counted back from the last point, so that the current hour or day always has its own.
+fn ticks(points: &[TrafficPoint], choice: PeriodChoice) -> Vec<(usize, SharedString)> {
+    let (format, interval) = match choice {
+        PeriodChoice::Last24Hours => ("%H:00", 4),
+        PeriodChoice::Last7Days => ("%a %-d", 1),
+        PeriodChoice::Last30Days => ("%b %-d", 5),
+    };
+    let points = points.iter().enumerate().rev().step_by(interval);
+    let mut ticks: Vec<_> = points
+        .map(|(index, point)| (index, point.time.strftime(format).to_string().into()))
+        .collect();
+    ticks.reverse();
+    ticks
 }
 
 /// The smallest step, of 1, 2, 2.5 or 5 times a power of ten, that takes the axis up to

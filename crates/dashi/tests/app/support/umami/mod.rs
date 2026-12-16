@@ -24,7 +24,7 @@ pub use key_figures::Figures;
 pub use stranger::Stranger;
 pub use teams::Role;
 use teams::{Team, TeamId};
-pub use traffic::DayCount;
+pub use traffic::{DayCount, HourCount};
 use websites::Website;
 
 /// Real time given to a request to come.
@@ -246,6 +246,11 @@ impl Umami {
         website.expect("the Website was added").traffic = traffic.to_vec();
     }
 
+    /// Sets what it counted each hour on the Website `name`. It leaves the other hours out.
+    pub fn set_hourly_traffic(&self, name: &str, traffic: &[HourCount]) {
+        self.state().website_mut(name).hourly_traffic = traffic.to_vec();
+    }
+
     /// Deletes the Website `name`.
     pub fn delete_website(&self, name: &str) {
         self.state().websites.retain(|known| known.name() != name);
@@ -265,6 +270,17 @@ impl Umami {
         let deadline = Instant::now() + PATIENCE;
         while !self.requested_paths().iter().any(|asked| asked == path) {
             assert!(Instant::now() < deadline, "{path} was never asked for");
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// Waits in real time until it received `count` requests for a path that ends with `ending`.
+    /// What it answers them is settled by then, however long it takes to send it.
+    #[track_caller]
+    pub fn wait_for_requests(&self, ending: &str, count: usize) {
+        let deadline = Instant::now() + PATIENCE;
+        while self.parameters_of(ending).len() < count {
+            assert!(Instant::now() < deadline, "no request {count} for {ending}");
             thread::sleep(Duration::from_millis(2));
         }
     }
