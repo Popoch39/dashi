@@ -85,7 +85,11 @@ fn a_website_without_a_domain_shows_its_name_alone(cx: &mut TestAppContext) {
 
     dashi.connect();
 
-    dashi.wait_for_text("Blog");
+    dashi.wait_for_text("0");
     let server = dashi.umami.url().replace("http://", "");
-    assert_eq!(dashi.texts(), [server.as_str(), "Websites", "Blog"]);
+    let header = format!("{server} · last 7 days");
+    assert_eq!(
+        dashi.texts(),
+        [header.as_str(), "Websites", "Blog", "0", "visitors"]
+    );
 }

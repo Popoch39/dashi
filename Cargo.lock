@@ -7536,6 +7536,7 @@ name = "umami"
 version = "0.1.0"
 dependencies = [
  "futures",
+ "jiff 1.1.1",
  "reqwest",
  "serde",
  "serde_json",

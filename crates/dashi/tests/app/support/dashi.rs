@@ -7,7 +7,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Modifiers, Role, TestAppContext, VisualTestContext, px, size,
+    AnyWindowHandle, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent, Size, TestAppContext,
+    VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
 
@@ -26,12 +27,21 @@ pub struct Dashi {
 impl Dashi {
     /// Starts the app as `main` does, on a machine where it never ran.
     pub fn open(cx: &mut TestAppContext) -> Self {
+        Self::open_on(Machine::new(), cx)
+    }
+
+    /// The same, at another time than the usual one of the tests, such as
+    /// `2026-12-16T16:17:00+01:00[Europe/Paris]`.
+    pub fn open_at(start: &str, cx: &mut TestAppContext) -> Self {
+        Self::open_on(Machine::starting_at(start), cx)
+    }
+
+    fn open_on(machine: Machine, cx: &mut TestAppContext) -> Self {
         // Answers come from the threads of the network runtime, which the test scheduler takes
         // for a mistake unless it may park.
         cx.executor().allow_parking();
         // An app of its own, as in a process of its own: a test can open several.
         let cx = &mut cx.new_app();
-        let machine = Machine::new();
         let environment = machine.environment(cx.executor());
         cx.update(|cx| {
             app::install(environment, cx).expect("the app starts");
@@ -90,7 +100,28 @@ impl Dashi {
 
     /// Makes the window tall enough to show a long list whole.
     pub fn make_room(&mut self) {
-        self.cx.simulate_resize(size(px(1200.), px(10_000.)));
+        self.resize(size(px(1200.), px(10_000.)));
+    }
+
+    pub fn resize(&mut self, size: Size<Pixels>) {
+        self.cx.simulate_resize(size);
+        self.cx.run_until_parked();
+    }
+
+    /// Moves the test clock, timers and time of day together.
+    pub fn advance(&mut self, duration: Duration) {
+        self.cx.executor().advance_clock(duration);
+        self.cx.run_until_parked();
+    }
+
+    /// Turns the wheel down over the middle of the window, by `distance`.
+    pub fn scroll_down(&mut self, distance: Pixels) {
+        let window = self.cx.update(|window, _| window.viewport_size());
+        self.cx.simulate_event(ScrollEvent {
+            position: point(window.width / 2., window.height / 2.),
+            delta: ScrollDelta::Pixels(point(px(0.), -distance)),
+            ..ScrollEvent::default()
+        });
         self.cx.run_until_parked();
     }
 

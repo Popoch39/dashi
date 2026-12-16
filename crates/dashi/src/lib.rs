@@ -9,5 +9,6 @@ pub mod services;
 pub mod theme;
 
 mod components;
+mod format;
 mod root_view;
 mod screens;

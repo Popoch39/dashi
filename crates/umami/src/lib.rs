@@ -6,10 +6,14 @@
 
 mod client;
 mod error;
+mod period;
 mod server_url;
+mod visitor_trend;
 mod website;
 
 pub use client::Client;
 pub use error::Error;
+pub use period::Period;
 pub use server_url::ServerUrl;
+pub use visitor_trend::VisitorTrend;
 pub use website::Website;

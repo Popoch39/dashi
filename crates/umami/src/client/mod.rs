@@ -1,5 +1,6 @@
 //! The client: the requests it can make, one area per child module, and what they all share.
 
+mod visitor_trends;
 mod websites;
 
 use std::time::Duration;

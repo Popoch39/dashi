@@ -11,7 +11,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, Window, platform,
+    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Pixels, Size,
+    Window, platform,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -61,6 +62,25 @@ impl Studio {
 
     pub fn press(&mut self, key: &str) {
         self.act(|window, cx| window.press(key, cx));
+    }
+
+    /// Puts the pointer over the control labelled `label`.
+    pub fn hover(&mut self, label: &str) {
+        self.act(|window, cx| {
+            let moved = MouseMoveEvent {
+                position: window.find_by_label(label).bounds().center(),
+                ..MouseMoveEvent::default()
+            };
+            window.dispatch_event(moved.to_platform_input(), cx);
+        });
+    }
+
+    pub fn resize(&mut self, size: Size<Pixels>) {
+        self.act(|window, cx| {
+            window.resize(size);
+            // The offscreen window does not tell the app by itself.
+            window.bounds_changed(cx);
+        });
     }
 
     /// Fills the Connection form and submits it, from the keyboard.

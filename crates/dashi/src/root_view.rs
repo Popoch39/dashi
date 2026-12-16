@@ -47,7 +47,10 @@ impl RootView {
     }
 
     fn show_home(&mut self, connected: &Connected, window: &mut Window, cx: &mut Context<Self>) {
-        let home = cx.new(|_| Home::new(&connected.client, connected.websites.clone()));
+        let home = cx.new(|cx| {
+            let client = connected.client.clone();
+            Home::new(client, connected.websites.clone(), window, cx)
+        });
         self.screen = Screen::Home(home);
         self.focus_handle.focus(window, cx);
         cx.notify();

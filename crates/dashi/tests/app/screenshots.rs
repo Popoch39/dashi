@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use crate::support::{Role, Studio};
+use gpui_kit::{px, size};
+
+use crate::support::{Role, Studio, Umami};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -26,22 +28,73 @@ fn connection_form() {
 #[ignore = "draws pictures for people, with a GPU"]
 fn home() {
     let mut studio = Studio::open();
-    studio
-        .umami
-        .add_website("Café Lumière", "cafe-lumiere.example");
-    studio.umami.add_website("Atlas Docs", "docs.atlas.example");
-    studio.umami.add_website("No domain", None);
-    studio.umami.add_website(
+    add_websites(&studio.umami);
+    studio.connect();
+    studio.wait_for("Figures unavailable");
+    studio.hover("Café Lumière");
+    studio.shoot("home");
+
+    studio.press("tab");
+    studio.press("tab");
+    studio.shoot("home-focused");
+
+    studio.resize(size(px(640.), px(800.)));
+    studio.shoot("home-narrow");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn home_loading() {
+    let mut studio = Studio::open();
+    add_websites(&studio.umami);
+    studio.umami.slow_down_charts(Duration::from_secs(2));
+    studio.connect();
+    studio.wait_for("Atlas Docs");
+    studio.shoot("home-loading");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn home_without_website() {
+    let mut studio = Studio::open();
+    studio.connect();
+    studio.wait_for("No websites yet");
+    studio.shoot("home-empty");
+}
+
+/// Websites of every kind: busy, new, quiet, without a domain, with a long name, in a team, and
+/// one whose figures never come.
+fn add_websites(umami: &Umami) {
+    umami.add_website("Café Lumière", "cafe-lumiere.example");
+    umami.set_visitors(
+        "Café Lumière",
+        3983,
+        &[
+            272, 787, 171, 569, 151, 446, 125, 341, 278, 717, 239, 689, 273, 431,
+        ],
+    );
+    umami.add_website("Atlas Docs", "docs.atlas.example");
+    umami.set_visitors(
+        "Atlas Docs",
+        12_912,
+        &[
+            900, 1800, 950, 2100, 1000, 2300, 1100, 1500, 700, 1400, 1200, 2600, 1300, 2800,
+        ],
+    );
+    umami.add_website("Umbra", None);
+    umami.set_visitors("Umbra", 1, &[0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0]);
+    umami.add_website("Quiet Harbor", "quiet-harbor.example");
+    umami.add_website("Lost", "lost.example");
+    umami.leave_out_figures("Lost");
+    umami.add_website(
         "The Long Winding Journal of Small Mountain Railways",
         "small-mountain-railways.journal.example",
     );
-    let team = studio.umami.add_team("Studio", Role::Owner);
-    studio
-        .umami
-        .add_team_website(&team, "Studio Shop", "shop.studio.example");
-
-    studio.connect();
-
-    studio.wait_for("Atlas Docs");
-    studio.shoot("home");
+    let team = umami.add_team("Studio", Role::Owner);
+    umami.add_team_website(&team, "Studio Shop", "shop.studio.example");
+    umami.set_visitors(
+        "Studio Shop",
+        1_234_567,
+        &[40, 90, 45, 80, 30, 60, 35, 70, 60, 120, 80, 160, 90, 100],
+    );
 }
