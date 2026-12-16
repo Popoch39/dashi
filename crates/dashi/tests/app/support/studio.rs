@@ -11,8 +11,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Pixels, Size,
-    Window, platform,
+    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Window, platform,
+    px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -55,6 +55,13 @@ impl Studio {
         }
     }
 
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.act(|window, cx| {
+            window.resize(size(px(width), px(height)));
+            window.bounds_changed(cx);
+        });
+    }
+
     /// Types where the keyboard focus is.
     pub fn type_text(&mut self, text: &str) {
         self.act(|window, cx| window.input(text, cx));
@@ -72,14 +79,6 @@ impl Studio {
                 ..MouseMoveEvent::default()
             };
             window.dispatch_event(moved.to_platform_input(), cx);
-        });
-    }
-
-    pub fn resize(&mut self, size: Size<Pixels>) {
-        self.act(|window, cx| {
-            window.resize(size);
-            // The offscreen window does not tell the app by itself.
-            window.bounds_changed(cx);
         });
     }
 

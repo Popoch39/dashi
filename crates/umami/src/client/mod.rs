@@ -10,7 +10,10 @@ use reqwest::{
     header::{AUTHORIZATION, HeaderValue, LOCATION},
     redirect,
 };
-use serde::de::DeserializeOwned;
+use serde::{
+    Deserialize,
+    de::{DeserializeOwned, IgnoredAny},
+};
 
 use crate::{Error, ServerUrl};
 
@@ -69,32 +72,49 @@ impl Client {
             .send()
             .await
             .map_err(Error::Transport)?;
-        let body = accept(response)?.bytes().await.map_err(Error::Transport)?;
+        let status = response.status();
+        if status.is_redirection() {
+            return Err(Error::Redirected {
+                location: redirect_target(&response, path),
+            });
+        }
+        let body = response.bytes().await.map_err(Error::Transport)?;
+        if !status.is_success() {
+            return Err(refusal(status, &body));
+        }
         serde_json::from_slice(&body).map_err(Error::Decode)
     }
 }
 
-/// Lets a success through. The status alone tells a failure: the body of one can be empty, text
-/// or a whole page.
-fn accept(response: Response) -> Result<Response, Error> {
-    let status = response.status();
-    if status.is_success() {
-        Ok(response)
-    } else if status == StatusCode::UNAUTHORIZED {
-        Err(Error::Unauthorized)
-    } else if status.is_redirection() {
-        Err(Error::Redirected {
-            location: redirect_target(&response),
-        })
+/// What a failing answer means.
+fn refusal(status: StatusCode, body: &[u8]) -> Error {
+    /// What the failures of every version of Umami have in common.
+    #[derive(Deserialize)]
+    struct Refusal {
+        #[serde(rename = "error")]
+        _error: IgnoredAny,
+    }
+
+    let is_from_umami = serde_json::from_slice::<Refusal>(body).is_ok();
+    // A proxy that asks for a password also answers 401.
+    if is_from_umami && status == StatusCode::UNAUTHORIZED {
+        return Error::Unauthorized;
+    }
+    // A Server that is down answers through its proxy, or with nothing at all.
+    let is_server_error = status.is_server_error();
+    let status = status.as_u16();
+    if is_from_umami || is_server_error {
+        Error::Status { status }
     } else {
-        Err(Error::Status {
-            status: status.as_u16(),
-        })
+        Error::NotUmami { status }
     }
 }
 
-/// The address `response` redirects to, which it may give relative to its own.
-fn redirect_target(response: &Response) -> Option<String> {
+/// The address that `response`, the answer to a request for `path`, redirects to. It may give it
+/// relative to its own.
+fn redirect_target(response: &Response, path: &str) -> Option<String> {
     let location = response.headers().get(LOCATION)?.to_str().ok()?;
-    response.url().join(location).ok().map(String::from)
+    let target = response.url().join(location).ok()?;
+    let target = ServerUrl::parse(target.as_str()).ok()?.to_string();
+    Some(target.strip_suffix(path).unwrap_or(&target).to_owned())
 }

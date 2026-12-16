@@ -3,9 +3,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{px, size};
-
-use crate::support::{Role, Studio, Umami};
+use crate::support::{Role, Studio, Umami, Version};
 
 #[test]
 #[ignore = "draws pictures for people, with a GPU"]
@@ -13,15 +11,41 @@ fn connection_form() {
     let mut studio = Studio::open();
     studio.shoot("connection-form");
 
+    studio.press("enter");
+    studio.shoot("connection-form-empty");
+
     studio.umami.slow_down(Duration::from_secs(1));
-    studio.umami.break_down(500);
+    studio.umami.set_version(Version::V2_19_0);
     studio.connect();
     studio.wait_for("Connecting…");
     studio.shoot("connection-form-checking");
 
     studio.wait_for("Connect");
-    studio.press("tab");
-    studio.shoot("connection-form-failed");
+    studio.shoot("connection-form-key-refused");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn connection_form_over_http() {
+    let mut studio = Studio::open();
+    studio.type_text("http://analytics.example.com");
+    studio.shoot("connection-form-http");
+
+    studio.resize(400., 480.);
+    studio.shoot("connection-form-http-smallest");
+}
+
+#[test]
+#[ignore = "draws pictures for people, with a GPU"]
+fn connection_form_redirected() {
+    let mut studio = Studio::open();
+    studio
+        .umami
+        .redirect_to("https://a-long-name-for-analytics.internal.example.com/umami".to_owned());
+    studio.connect();
+    studio.wait_for("Connecting…");
+    studio.wait_for("Connect");
+    studio.shoot("connection-form-redirected");
 }
 
 #[test]
@@ -38,7 +62,7 @@ fn home() {
     studio.press("tab");
     studio.shoot("home-focused");
 
-    studio.resize(size(px(640.), px(800.)));
+    studio.resize(640., 800.);
     studio.shoot("home-narrow");
 }
 

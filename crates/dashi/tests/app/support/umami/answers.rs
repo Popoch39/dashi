@@ -3,11 +3,14 @@
 use serde_json::{Value, json};
 use wiremock::{Request, ResponseTemplate};
 
-use super::{State, Umami};
+use super::{State, Umami, Version};
 
 const DEFAULT_PAGE_SIZE: usize = 20;
 
-pub fn is_authorized(request: &Request) -> bool {
+pub fn is_authorized(version: Version, request: &Request) -> bool {
+    if version == Version::V2_19_0 {
+        return false;
+    }
     let expected = format!("Bearer {}", Umami::API_KEY);
     request
         .headers
@@ -15,10 +18,14 @@ pub fn is_authorized(request: &Request) -> bool {
         .is_some_and(|sent| sent.as_bytes() == expected.as_bytes())
 }
 
-pub fn unauthorized() -> ResponseTemplate {
-    ResponseTemplate::new(401).set_body_json(
-        json!({"error": {"message": "Unauthorized", "code": "unauthorized", "status": 401}}),
-    )
+pub fn unauthorized(version: Version) -> ResponseTemplate {
+    let error = match version {
+        Version::V2_19_0 => json!("Unauthorized"),
+        Version::V3_4_0 | Version::V3_5_1 => {
+            json!({"message": "Unauthorized", "code": "unauthorized", "status": 401})
+        }
+    };
+    ResponseTemplate::new(401).set_body_json(json!({"error": error}))
 }
 
 /// Umami answers an unknown path with a page for people.
