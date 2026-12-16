@@ -1,15 +1,16 @@
 //! The drawing of the chart: the grid, an area for each series, and what follows the pointer.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, App, Bounds, ElementId, Hsla, IntoElement, ParentElement as _, Pixels, Window,
+    AnyElement, App, Bounds, ElementId, Hsla, IntoElement, ParentElement as _, Pixels, Size,
+    Window,
     component::plot::{
         Curve, Grid, IntoPlot, PathCaches, Plot, TooltipState,
         shape::{Area, Line},
         tooltip::{CrossLine, Dot, Tooltip},
     },
-    point, px, rgb,
+    point, px, rgb, size,
 };
 
 use super::{chart::Chart, series::Series, tooltip::tooltip};
@@ -21,16 +22,17 @@ const LINE_WIDTH: f32 = 2.;
 /// The mark of the point read, and the surface that sets it apart from the lines.
 const DOT_SIZE: f32 = 10.;
 const DOT_OUTLINE: f32 = 2.;
+const MARK_SIZE: f32 = DOT_SIZE + 2. * DOT_OUTLINE;
 
 /// Fills the place it is given. It redraws the current view when the pointer moves over it, so it
 /// belongs in a cached view.
 #[derive(IntoPlot)]
 pub struct TrafficPlot {
-    chart: Rc<Chart>,
+    chart: Arc<Chart>,
 }
 
 impl TrafficPlot {
-    pub fn new(chart: Rc<Chart>) -> Self {
+    pub fn new(chart: Arc<Chart>) -> Self {
         Self { chart }
     }
 
@@ -103,6 +105,23 @@ impl TrafficPlot {
     }
 }
 
+/// The marks of the point read, each over the surface that sets it apart.
+fn dots(state: &TooltipState, cx: &App) -> impl Iterator<Item = Dot> {
+    let surface: Hsla = rgb(Palette::of(cx).surface).into();
+    let dot = |place, size, color| Dot::new(place).size(px(size)).stroke(color).fill(color);
+    state
+        .dots
+        .iter()
+        .zip(Series::ALL)
+        .rev()
+        .flat_map(move |(place, series)| {
+            [
+                dot(*place, MARK_SIZE, surface),
+                dot(*place, DOT_SIZE, series.color(cx)),
+            ]
+        })
+}
+
 impl Plot for TrafficPlot {
     /// What makes it follow the pointer.
     fn id(&self) -> Option<ElementId> {
@@ -134,34 +153,24 @@ impl Plot for TrafficPlot {
         state: &TooltipState,
         cursor: gpui_kit::Point<Pixels>,
         bounds: Bounds<Pixels>,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
         let shown = self.chart.points.get(state.index)?;
-        let surface: Hsla = rgb(Palette::of(cx).surface).into();
-        let dots = state
-            .dots
-            .iter()
-            .zip(Series::ALL)
-            .rev()
-            .flat_map(|(place, series)| {
-                [
-                    Dot::new(*place)
-                        .size(px(DOT_SIZE + 2. * DOT_OUTLINE))
-                        .stroke(surface)
-                        .fill(surface),
-                    Dot::new(*place)
-                        .size(px(DOT_SIZE))
-                        .stroke(series.color(cx))
-                        .fill(series.color(cx)),
-                ]
-            });
+        let marks = state.dots.iter().map(|place| {
+            Bounds::centered_at(bounds.origin + *place, size(px(MARK_SIZE), px(MARK_SIZE)))
+        });
+        let pointer = bounds.origin + cursor;
+        let in_sight = marks.fold(Bounds::new(pointer, Size::default()), |all, mark| {
+            all.union(&mark)
+        });
+        let tooltip = tooltip(shown, pointer, in_sight, bounds, window, cx);
         // gpui-kit's own box shows text the tests cannot read, and can leave the window.
         let overlay = Tooltip::new(cursor, bounds.size)
             .appearance(false)
             .cross_line(CrossLine::new(state.cross_line))
-            .dots(dots)
-            .child(tooltip(shown, bounds.origin + cursor, bounds, cx));
+            .dots(dots(state, cx))
+            .child(tooltip);
         Some(overlay.into_any_element())
     }
 }

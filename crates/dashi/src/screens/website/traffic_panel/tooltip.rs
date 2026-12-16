@@ -1,10 +1,11 @@
 //! What the pointer reads on the chart: the date and the values of the nearest point.
 
 use gpui_kit::{
-    Anchor, App, Bounds, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, Role, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, anchored,
+    App, AvailableSpace, Bounds, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Role, Size, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window, anchored,
     component::{h_flex, label::Label, v_flex},
-    point, px, rgb,
+    point, px, rgb, size,
 };
 
 use super::{chart::Point, series::Series};
@@ -17,7 +18,7 @@ use crate::{
     },
 };
 
-/// Between the pointer and the tooltip.
+/// Between the tooltip and what it leaves in sight.
 const GAP: f32 = 12.;
 /// Between the tooltip and the edges of the window, at least.
 const WINDOW_MARGIN: f32 = 8.;
@@ -27,29 +28,67 @@ const PADDING_Y: f32 = 10.;
 const ROW_GAP: f32 = 4.;
 const COLUMN_GAP: f32 = 16.;
 
-/// The tooltip of `shown`, beside the `pointer` on the side where the `chart` has the most room,
-/// and inside the window. Both are in the coordinates of the window.
+/// The tooltip of `shown`. It covers nothing of what has to stay `in_sight`, the pointer included,
+/// on the side where the `chart` has the most room, and stays inside the window. All are in the
+/// coordinates of the window.
 pub fn tooltip(
     shown: &Point,
     pointer: gpui_kit::Point<Pixels>,
+    in_sight: Bounds<Pixels>,
     chart: Bounds<Pixels>,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement + use<> {
-    let middle = chart.center();
-    let (right, below) = (pointer.x < middle.x, pointer.y < middle.y);
-    let corner = match (right, below) {
-        (true, true) => Anchor::TopLeft,
-        (true, false) => Anchor::BottomLeft,
-        (false, true) => Anchor::TopRight,
-        (false, false) => Anchor::BottomRight,
+    // Laid out a first time to know how much room it takes.
+    let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
+    let size = card(shown, cx)
+        .into_any_element()
+        .layout_as_root(room, window, cx);
+    let place = place(size, pointer, in_sight, chart, window.viewport_size());
+    anchored().position(place).child(card(shown, cx))
+}
+
+/// Where a tooltip of this `size` has its top left corner: beside what is `in_sight`, on the other
+/// side when it would leave the window, else below or above. In a window too small for any of these,
+/// it stays inside.
+fn place(
+    size: Size<Pixels>,
+    pointer: gpui_kit::Point<Pixels>,
+    in_sight: Bounds<Pixels>,
+    chart: Bounds<Pixels>,
+    window: Size<Pixels>,
+) -> gpui_kit::Point<Pixels> {
+    let (gap, margin) = (px(GAP), px(WINDOW_MARGIN));
+    let keep_inside = |place: gpui_kit::Point<Pixels>| {
+        point(
+            place.x.min(window.width - margin - size.width).max(margin),
+            place
+                .y
+                .min(window.height - margin - size.height)
+                .max(margin),
+        )
     };
-    let gap = |forward| if forward { px(GAP) } else { px(-GAP) };
-    anchored()
-        .position(pointer)
-        .anchor(corner)
-        .offset(point(gap(right), gap(below)))
-        .snap_to_window_with_margin(px(WINDOW_MARGIN))
-        .child(card(shown, cx))
+    let middle = chart.center();
+    let (right, left) = (in_sight.right() + gap, in_sight.left() - gap - size.width);
+    let sides = if pointer.x < middle.x {
+        [right, left]
+    } else {
+        [left, right]
+    };
+    let height = if pointer.y < middle.y {
+        pointer.y + gap
+    } else {
+        pointer.y - gap - size.height
+    };
+    let (below, above) = (in_sight.bottom() + gap, in_sight.top() - gap - size.height);
+    let centered = pointer.x - size.width / 2.;
+    let beside = sides.map(|side| point(side, keep_inside(point(side, height)).y));
+    let around = [below, above].map(|side| point(keep_inside(point(centered, side)).x, side));
+    beside
+        .into_iter()
+        .chain(around)
+        .find(|place| keep_inside(*place) == *place)
+        .unwrap_or_else(|| keep_inside(beside[0]))
 }
 
 fn card(shown: &Point, cx: &App) -> impl IntoElement + use<> {

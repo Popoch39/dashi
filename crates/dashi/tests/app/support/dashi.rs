@@ -7,7 +7,7 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Decorations, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent,
+    AnyWindowHandle, Bounds, Decorations, Modifiers, Pixels, Point, Role, ScrollDelta, ScrollEvent,
     TestAppContext, VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
@@ -211,16 +211,40 @@ impl Dashi {
         self.texts().iter().any(|shown| shown == text)
     }
 
-    /// What the tooltip says, in words.
+    /// What the tooltip of the chart says, in words.
     #[track_caller]
     pub fn tooltip(&mut self) -> String {
-        let elements = self.cx.update(|window, _| window.elements());
-        let is_tooltip = |element: &&ElementSnapshot| element.role() == Some(Role::Tooltip);
-        let tooltip = elements.iter().find(is_tooltip).expect("a tooltip");
+        let tooltip = self.find_tooltip();
         tooltip
             .label()
             .expect("a tooltip says something")
             .to_owned()
+    }
+
+    /// The tooltip of the chart.
+    #[track_caller]
+    pub fn find_tooltip(&mut self) -> ElementSnapshot {
+        let elements = self.cx.update(|window, _| window.elements());
+        let is_tooltip = |element: &ElementSnapshot| element.role() == Some(Role::Tooltip);
+        elements.into_iter().find(is_tooltip).expect("a tooltip")
+    }
+
+    /// The marks of the points read on the chart.
+    pub fn chart_marks(&mut self) -> Vec<Bounds<Pixels>> {
+        const SIZE: Pixels = px(10.);
+        let (quads, scale) = self
+            .cx
+            .update(|window, _| (window.painted_quads(), window.scale_factor()));
+        let round = |radius: f32| (radius / scale - SIZE.as_f32() / 2.).abs() < 0.5;
+        let mut marks: Vec<_> = quads
+            .iter()
+            .filter(|quad| round(quad.corner_radii.top_left.as_f32()))
+            .map(|quad| quad.bounds.map(|length| px(length.as_f32() / scale)))
+            .filter(|bounds| (bounds.size.width - SIZE).abs() < px(0.5))
+            .collect();
+        // Each is painted in several pieces.
+        marks.dedup();
+        marks
     }
 
     /// The one control labelled `label`.
@@ -243,6 +267,13 @@ impl Dashi {
         let offset = point(bounds.size.width * across, bounds.size.height * down);
         self.cx
             .simulate_mouse_move(bounds.origin + offset, None, Modifiers::default());
+        self.cx.run_until_parked();
+    }
+
+    /// Moves the pointer to a place of the window.
+    pub fn point_at(&mut self, place: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_move(place, None, Modifiers::default());
         self.cx.run_until_parked();
     }
 

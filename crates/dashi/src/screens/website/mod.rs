@@ -4,6 +4,7 @@ mod back_button;
 mod figure;
 mod figure_cell;
 mod key_figures_panel;
+mod panel_loader;
 mod panel_state;
 mod period_choice;
 mod period_switch;
@@ -26,6 +27,7 @@ use crate::{
 };
 use back_button::BackButton;
 use key_figures_panel::KeyFiguresPanel;
+use panel_loader::PanelSource;
 use period_choice::PeriodChoice;
 use period_switch::PeriodSwitch;
 use traffic_panel::TrafficPanel;
@@ -77,14 +79,15 @@ impl WebsitePage {
     ) -> Self {
         let chosen = cx.new(|_| PeriodChoice::default());
         let refresh = Refresh::new(window, cx);
+        let source = PanelSource {
+            client,
+            website_id: website.id,
+            chosen: chosen.clone(),
+            refresh: refresh.clone(),
+        };
         Self {
-            key_figures: cx.new(|cx| {
-                let (client, id) = (client.clone(), website.id.clone());
-                KeyFiguresPanel::new(client, id, chosen.clone(), refresh.clone(), cx)
-            }),
-            traffic: cx.new(|cx| {
-                TrafficPanel::new(client, website.id, chosen.clone(), refresh.clone(), cx)
-            }),
+            key_figures: cx.new(|cx| KeyFiguresPanel::new(source.clone(), cx)),
+            traffic: cx.new(|cx| TrafficPanel::new(source, cx)),
             updated_label: cx.new(|cx| UpdatedLabel::new(&refresh, cx)),
             refresh_button: cx.new(|cx| RefreshButton::new(refresh.clone(), cx)),
             refresh,
@@ -161,7 +164,7 @@ impl Render for WebsitePage {
                             .clone()
                             .cached(KeyFiguresPanel::layout(window)),
                     )
-                    .child(self.traffic.clone().cached(TrafficPanel::layout())),
+                    .child(self.traffic.clone()),
             )
     }
 }

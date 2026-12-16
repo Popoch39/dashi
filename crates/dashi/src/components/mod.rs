@@ -20,7 +20,7 @@ pub use empty_state::EmptyState;
 pub use error_message::ErrorMessage;
 pub use icon_button::IconButton;
 pub use load_failure::LoadFailure;
-pub use panel::{PANEL_FRAME_HEIGHT, panel};
+pub use panel::{PANEL_FRAME_HEIGHT, PANEL_INSET_X, PANEL_INSET_Y, panel};
 pub use placeholder::{placeholder, wide_placeholder};
 pub use pointer_state::PointerState;
 pub use reveal::reveal;

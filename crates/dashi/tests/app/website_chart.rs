@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::{TestAppContext, px};
+use gpui_kit::{TestAppContext, point, px};
 
 use crate::support::{Dashi, DayCount, Figures, Version};
 
@@ -249,6 +249,38 @@ fn the_tooltip_stays_in_the_window(cx: &mut TestAppContext) {
                 assert!(bounds.top() >= px(0.), "{place}");
                 assert!(bounds.right() <= px(width), "{place}");
                 assert!(bounds.bottom() <= px(height), "{place}");
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn the_tooltip_leaves_the_points_it_reads_in_sight(cx: &mut TestAppContext) {
+    let mut dashi = website_with_traffic(&TRAFFIC, cx);
+    let hides_a_point = |dashi: &mut Dashi| {
+        let tooltip = dashi.find_tooltip().bounds();
+        let marks = dashi.chart_marks();
+        marks.iter().any(|mark| mark.intersects(&tooltip))
+    };
+
+    dashi.resize(1200., 800.);
+    dashi.point_at(point(px(400.), px(450.)));
+    assert!(!hides_a_point(&mut dashi), "at 400, 450");
+
+    // The narrowest has room above or below only, the lowest on the sides only.
+    for (width, height) in [(1200., 800.), (400., 1000.), (1200., 480.)] {
+        dashi.resize(width, height);
+        for across in 1..40 {
+            for down in [0.02, 0.2, 0.4, 0.5] {
+                let across = across as f32 / 40.;
+                dashi.hover_at(CHART, across, down);
+
+                // The lowest window can show less than the whole chart.
+                if height >= 800. {
+                    assert_eq!(dashi.chart_marks().len(), 2, "one for each series");
+                }
+                let place = format!("at {across}, {down} of the chart, in {width} by {height}");
+                assert!(!hides_a_point(&mut dashi), "{place}");
             }
         }
     }

@@ -1,28 +1,26 @@
-//! The panel of the Key figures. It asks for them, and has its own loading and failure states.
+//! The panel of the Key figures. It loads them, and has its own loading and failure states.
 
 use std::sync::Arc;
 
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    AnyElement, App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Pixels, Render, Role, StatefulInteractiveElement as _, StyleRefinement,
-    Styled as _, Subscription, Task, TestSupportExt as _, Window,
+    Styled as _, Subscription, TestSupportExt as _, Window,
     component::{label::Label, v_flex},
     div, px, rgb,
 };
-use umami::{Client, ComparedKeyFigures, Error};
+use umami::{Client, Error, Period};
 
 use super::{
-    super::failure::Failure,
     figure::Figure,
     figure_cell::{self, figure_cell, loading_cell},
+    panel_loader::{PanelContent, PanelLoader, PanelSource},
     panel_state::PanelState,
     period_choice::PeriodChoice,
 };
 use crate::{
     components::{PANEL_FRAME_HEIGHT, panel},
-    connections::ask_server,
-    environment::Environment,
-    refresh::{Part, Refresh, RefreshRequested},
+    refresh::Part,
     theme::{
         motion::{pulse, successive},
         palette::Palette,
@@ -41,47 +39,36 @@ const ROW_GAP: f32 = 20.;
 const CAPTION_GAP: f32 = 14.;
 const CAPTION_HEIGHT: f32 = 17.;
 
-/// What the panel is called in the refreshes of the page.
-const PART: Part = "key figures";
+type KeyFigures = Box<[Figure; COUNT as usize]>;
 
-type State = PanelState<Box<[Figure; COUNT as usize]>>;
+impl PanelContent for KeyFigures {
+    const PART: Part = "key figures";
+    const FAILURE: &'static str = "Couldn’t load the key figures";
+
+    async fn ask(
+        client: Arc<Client>,
+        website_id: String,
+        _: PeriodChoice,
+        period: Period,
+    ) -> Result<Self, Error> {
+        let figures = client.key_figures(&website_id, &period).await?;
+        Ok(Box::new(Figure::all(&figures)))
+    }
+}
 
 /// A cached view: it redraws when its figures change, and only then.
 pub struct KeyFiguresPanel {
-    client: Arc<Client>,
-    website_id: String,
-    chosen: Entity<PeriodChoice>,
-    refresh: Entity<Refresh>,
-    state: State,
-    /// The last request. A new one takes its place and cancels it.
-    request: Option<Task<()>>,
-    _changes: [Subscription; 2],
+    loader: Entity<PanelLoader<KeyFigures>>,
+    _changes: Subscription,
 }
 
 impl KeyFiguresPanel {
-    /// The panel of the Website `website_id`, over the Period `chosen` at any time. It asks again
-    /// with each `refresh`.
-    pub fn new(
-        client: Arc<Client>,
-        website_id: String,
-        chosen: Entity<PeriodChoice>,
-        refresh: Entity<Refresh>,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let mut panel = Self {
-            client,
-            website_id,
-            _changes: [
-                cx.observe(&chosen, |panel, _, cx| panel.load(cx)),
-                cx.subscribe(&refresh, |panel, _, _: &RefreshRequested, cx| panel.ask(cx)),
-            ],
-            chosen,
-            refresh,
-            state: State::Loading,
-            request: None,
-        };
-        panel.load(cx);
-        panel
+    pub fn new(source: PanelSource, cx: &mut Context<Self>) -> Self {
+        let loader = cx.new(|cx| PanelLoader::new(source, cx));
+        Self {
+            _changes: cx.observe(&loader, |_, _, cx| cx.notify()),
+            loader,
+        }
     }
 
     /// As tall as its rows, which depend on the width of the window.
@@ -94,69 +81,20 @@ impl KeyFiguresPanel {
             .w_full()
             .h(px(height))
     }
-
-    /// Loads what the user just asked to see.
-    fn load(&mut self, cx: &mut Context<Self>) {
-        self.state.expect_answer();
-        self.ask(cx);
-        cx.notify();
-    }
-
-    /// Loads again after a failure, with the rest of the page unless it still loads.
-    fn try_again(&mut self, cx: &mut Context<Self>) {
-        if self.refresh.read(cx).is_loading() {
-            self.load(cx);
-            return;
-        }
-        self.state.expect_answer();
-        self.refresh.update(cx, Refresh::request);
-        cx.notify();
-    }
-
-    /// Asks for the figures of the Period chosen, up to now.
-    fn ask(&mut self, cx: &mut Context<Self>) {
-        let (client, website_id) = (self.client.clone(), self.website_id.clone());
-        let choice = *self.chosen.read(cx);
-        let period = choice.ending(&Environment::now(cx));
-        self.refresh
-            .update(cx, |refresh, cx| refresh.begin(PART, cx));
-        self.request = Some(ask_server(
-            async move { client.key_figures(&website_id, &period).await },
-            move |panel: &mut Self, answer, cx| panel.receive(answer, choice, cx),
-            cx,
-        ));
-    }
-
-    fn receive(
-        &mut self,
-        answer: Result<ComparedKeyFigures, Error>,
-        choice: PeriodChoice,
-        cx: &mut Context<Self>,
-    ) {
-        let figures = answer.map(|figures| Box::new(Figure::all(&figures)));
-        let failure = "Couldn’t load the key figures";
-        let outcome = self.state.receive(figures, choice, failure, cx);
-        self.refresh
-            .update(cx, |refresh, cx| refresh.settle(PART, outcome, cx));
-    }
-
-    fn failed(failure: &Failure, cx: &mut Context<Self>) -> AnyElement {
-        let try_again = cx.listener(|panel, _, _, cx| panel.try_again(cx));
-        failure.message(try_again, cx).into_any_element()
-    }
 }
 
 impl Render for KeyFiguresPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let columns = columns(window);
-        panel(cx).child(match &self.state {
-            State::Loading => loading(columns, cx),
-            State::Loaded(choice, figures) => {
-                let is_outdated = choice != self.chosen.read(cx);
+        let loader = self.loader.read(cx);
+        panel(cx).child(match loader.state() {
+            PanelState::Loading => loading(columns, cx),
+            PanelState::Loaded(choice, figures) => {
                 let content = loaded(figures.as_slice(), *choice, columns, cx);
-                successive(content, ("figures", *choice as usize), is_outdated).into_any_element()
+                let id = ("figures", *choice as usize);
+                successive(content, id, loader.is_outdated(*choice, cx)).into_any_element()
             }
-            State::Failed(failure) => Self::failed(failure, cx),
+            PanelState::Failed(failure) => PanelLoader::failed(&self.loader, failure, cx),
         })
     }
 }

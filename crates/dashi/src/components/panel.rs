@@ -10,8 +10,11 @@ use crate::theme::{
 const BORDER: f32 = 1.;
 const PADDING_X: f32 = 20.;
 const PADDING_Y: f32 = 18.;
+/// How far the content is from the sides of a panel, and from its top and bottom.
+pub const PANEL_INSET_X: f32 = BORDER + PADDING_X;
+pub const PANEL_INSET_Y: f32 = BORDER + PADDING_Y;
 /// How much taller than its content a panel is.
-pub const PANEL_FRAME_HEIGHT: f32 = 2. * (BORDER + PADDING_Y);
+pub const PANEL_FRAME_HEIGHT: f32 = 2. * PANEL_INSET_Y;
 
 /// A panel that fills its place.
 pub fn panel(cx: &App) -> Div {
