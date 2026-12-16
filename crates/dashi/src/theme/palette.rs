@@ -12,13 +12,9 @@ pub struct Palette {
     pub window: u32,
     /// Panels, cards and fields that take typing.
     pub surface: u32,
-    /// A sunken area inside a surface.
-    pub well: u32,
     /// The fill of something under the pointer.
     pub hover: u32,
     pub border: u32,
-    /// A line inside a surface.
-    pub border_soft: u32,
     /// The edge of something under the pointer.
     pub border_strong: u32,
 
@@ -26,11 +22,9 @@ pub struct Palette {
     pub text_strong: u32,
     pub text_secondary: u32,
     pub text_muted: u32,
-    pub placeholder: u32,
 
     /// Ink: the mark of the app.
     pub primary: u32,
-    pub primary_hover: u32,
     pub on_primary: u32,
     /// The one call to action of a screen.
     pub accent: u32,
@@ -75,20 +69,16 @@ pub struct Palette {
 static LIGHT: Palette = Palette {
     window: 0xF2F3F5,
     surface: 0xFFFFFF,
-    well: 0xF7F8FA,
     hover: 0xECEEF1,
     border: 0xE3E5EA,
-    border_soft: 0xEDEEF1,
     border_strong: 0xB9BEC7,
 
     text: 0x0E0F12,
     text_strong: 0x2A2D33,
     text_secondary: 0x3D424C,
     text_muted: 0x5B606B,
-    placeholder: 0x62666F,
 
     primary: 0x0E0F12,
-    primary_hover: 0x2A2D33,
     on_primary: 0xFFFFFF,
     accent: 0xFF5A1F,
     accent_hover: 0xFF7240,
@@ -126,20 +116,16 @@ static LIGHT: Palette = Palette {
 static DARK: Palette = Palette {
     window: 0x0E0F12,
     surface: 0x1B1D22,
-    well: 0x15171B,
     hover: 0x25282E,
     border: 0x2E3138,
-    border_soft: 0x262930,
     border_strong: 0x4C515C,
 
     text: 0xF2F3F5,
     text_strong: 0xDCDFE4,
     text_secondary: 0xC9CDD4,
     text_muted: 0xA9AEB8,
-    placeholder: 0x9AA0A8,
 
     primary: 0xF2F3F5,
-    primary_hover: 0xD5D8DE,
     on_primary: 0x0E0F12,
     accent: 0xFF5A1F,
     accent_hover: 0xFF7240,

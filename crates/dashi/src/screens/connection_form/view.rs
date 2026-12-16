@@ -3,13 +3,13 @@
 use gpui_kit::{
     AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{h_flex, input::InputContentType, label::Label, v_flex},
+    component::{h_flex, label::Label, v_flex},
     div, px, rgb,
 };
 
-use super::{ConnectionForm, Field};
+use super::{ConnectionForm, Field, connect_button::ConnectButton};
 use crate::{
-    components::{Button, ErrorMessage, Note, TextField, reveal},
+    components::{ErrorMessage, Note, TextField, reveal},
     connections::Connections,
     theme::{
         metrics::{PAGE_PADDING, RADIUS_CONTROL, RADIUS_PANEL, resting_shadow},
@@ -62,7 +62,7 @@ impl ConnectionForm {
                 v_flex()
                     .w_full()
                     .children(self.failure_message(window, cx))
-                    .child(self.connect_button(cx)),
+                    .child(self.connect_button.clone().cached(ConnectButton::layout())),
             )
     }
 
@@ -71,15 +71,7 @@ impl ConnectionForm {
             .is_exposed
             .then(|| Note::Warning("Over http, your API key travels unencrypted.".into()));
         let empty = self.empty_note(Field::ServerUrl, "Enter your server’s URL.");
-        TextField::new(
-            "server-url",
-            "Server URL",
-            InputContentType::Url,
-            &self.server_url,
-        )
-        .invalid(self.is_at_fault(Field::ServerUrl))
-        .note(empty.or(warning))
-        .readonly(self.is_checking())
+        TextField::new(self.frame(Field::ServerUrl)).note(empty.or(warning))
     }
 
     fn api_key_field(&self, cx: &App) -> TextField {
@@ -88,16 +80,9 @@ impl ConnectionForm {
             "Your system keyring isn’t available, so Dashi keeps the key only until you close it.",
         );
         let hints = ["Create one in Umami under Settings › API keys."];
-        TextField::new(
-            "api-key",
-            "API key",
-            InputContentType::Password,
-            &self.api_key,
-        )
-        .invalid(self.is_at_fault(Field::ApiKey))
-        .note(self.empty_note(Field::ApiKey, "Enter your API key."))
-        .hints(hints.into_iter().chain(how_long))
-        .readonly(self.is_checking())
+        TextField::new(self.frame(Field::ApiKey))
+            .note(self.empty_note(Field::ApiKey, "Enter your API key."))
+            .hints(hints.into_iter().chain(how_long))
     }
 
     /// Asks for `field` when it was left empty.
@@ -113,17 +98,6 @@ impl ConnectionForm {
             div().pb(px(PANEL_GAP)).child(ErrorMessage::new(message))
         };
         reveal("failure", message, draw, window, cx)
-    }
-
-    fn connect_button(&self, cx: &mut Context<Self>) -> Button {
-        let label = if self.is_checking() {
-            "Connecting…"
-        } else {
-            "Connect"
-        };
-        Button::accent("connect", label, cx)
-            .loading(self.is_checking())
-            .on_click(cx.listener(|form, _, _, cx| form.submit(cx)))
     }
 }
 

@@ -4,15 +4,15 @@ mod view;
 
 pub use view::loading_card;
 
-use std::{rc::Rc, time::Duration};
+use std::time::Duration;
 
 use gpui_kit::{
     App, Context, EventEmitter, FocusHandle, Focusable, SharedString, StyleRefinement, Styled as _,
-    Subscription, Window, px,
+    Subscription, Task, Window, px,
 };
 use umami::{VisitorTrend, Website};
 
-use crate::{format, theme::motion::Entrance};
+use crate::{components::Curve, format, theme::motion::Entrance};
 
 /// What the user does with a card.
 pub enum CardEvent {
@@ -35,7 +35,7 @@ struct ReadyFigures {
     trend: VisitorTrend,
     visitors: SharedString,
     noun: &'static str,
-    curve: Rc<[f32]>,
+    curve: Curve,
     entrance: Entrance,
 }
 
@@ -49,6 +49,8 @@ pub struct WebsiteCard {
     description: SharedString,
     focus_handle: FocusHandle,
     entrance: Entrance,
+    /// Until the card comes in.
+    _waiting: Option<Task<()>>,
     _focused: Subscription,
 }
 
@@ -77,6 +79,7 @@ impl WebsiteCard {
                 cx.emit(CardEvent::Reached);
             }
         });
+        let entrance = Entrance::of_part(delay, cx);
         Self {
             name: website.name.clone().into(),
             domain: website.domain.clone().map(SharedString::from),
@@ -84,7 +87,8 @@ impl WebsiteCard {
             figures: Figures::Loading,
             description: "Loading the figures".into(),
             focus_handle,
-            entrance: Entrance::of_part(delay, cx),
+            _waiting: entrance.wake(cx),
+            entrance,
             _focused: focused,
         }
     }
@@ -133,12 +137,14 @@ impl WebsiteCard {
                 // New figures take the place of the former ones as they are, without coming in.
                 let entrance = match &self.figures {
                     Figures::Ready(former) => former.entrance,
+                    // With the card, which is still to come in.
+                    _ if self.entrance.is_awaited(cx) => self.entrance,
                     Figures::Loading | Figures::Unavailable => Entrance::of_content(cx),
                 };
                 let figures = ReadyFigures {
                     visitors: format::number(trend.visitors),
                     noun,
-                    curve: trend.half_days.iter().map(|count| *count as f32).collect(),
+                    curve: Curve::new(&trend.half_days),
                     entrance,
                     trend: trend.clone(),
                 };

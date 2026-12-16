@@ -11,6 +11,7 @@ use umami::{Client, ServerUrl, Website};
 
 use crate::{
     appearance,
+    components::Veil,
     connections::{ConnectionEvent, Connections},
     preferences::Preferences,
     refresh::{Refresh, RefreshNow},
@@ -20,7 +21,7 @@ use crate::{
         opening::{Opening, OpeningEvent},
         website::{self, GoBack, WebsitePage},
     },
-    theme::{motion::rise_in, palette::Palette},
+    theme::palette::Palette,
 };
 
 enum Screen {
@@ -48,6 +49,8 @@ struct OpenWebsite {
 
 pub struct RootView {
     screen: Screen,
+    /// Over the screen, which comes in as it clears.
+    veil: Entity<Veil>,
     /// Holds the keyboard focus when nothing in the screen does, so that shortcuts still work.
     focus_handle: FocusHandle,
     _appearance: Subscription,
@@ -64,6 +67,7 @@ impl RootView {
         Self {
             _appearance: appearance::follow(window, cx),
             screen: Self::first_screen(window, cx),
+            veil: cx.new(|cx| Veil::new(cx)),
             focus_handle,
             // A control can go away while it has the focus, such as the button of a failure.
             _focus_lost: cx.on_focus_lost(window, |root, window, cx| {
@@ -127,7 +131,7 @@ impl RootView {
         let server = Preferences::server(cx);
         let form = cx.new(|cx| create(server.as_ref(), window, cx));
         self.screen = Self::connection_form(form, window, cx);
-        cx.notify();
+        self.reveal_screen(cx);
     }
 
     fn connection_form(
@@ -159,7 +163,7 @@ impl RootView {
             website: None,
         };
         self.focus_handle.focus(window, cx);
-        cx.notify();
+        self.reveal_screen(cx);
     }
 
     fn open_website(&mut self, website: &Website, window: &mut Window, cx: &mut Context<Self>) {
@@ -180,7 +184,7 @@ impl RootView {
         let refresh = home.read(cx).refresh().clone();
         refresh.update(cx, |refresh, cx| refresh.set_screen_shown(false, cx));
         self.focus_handle.focus(window, cx);
-        cx.notify();
+        self.reveal_screen(cx);
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
@@ -193,6 +197,12 @@ impl RootView {
         home.update(cx, |home, cx| home.return_to(&closed.id, window, cx));
         let refresh = home.read(cx).refresh().clone();
         refresh.update(cx, |refresh, cx| refresh.set_screen_shown(true, cx));
+        self.reveal_screen(cx);
+    }
+
+    /// Shows the screen that just took the place of another.
+    fn reveal_screen(&self, cx: &mut Context<Self>) {
+        self.veil.update(cx, Veil::replay);
         cx.notify();
     }
 
@@ -230,22 +240,16 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = Palette::of(cx);
-        let screen = div().size_full();
-        // Each screen rises in when it replaces another.
         let screen = match &self.screen {
-            Screen::Opening { opening, .. } => rise_in(
-                screen.child(opening.clone().cached(Opening::layout())),
-                "opening",
-            ),
-            Screen::ConnectionForm { form, .. } => rise_in(
-                screen.child(form.clone().cached(ConnectionForm::layout())),
-                "connection-form",
-            ),
+            Screen::Opening { opening, .. } => {
+                opening.clone().cached(Opening::layout()).into_any_element()
+            }
+            Screen::ConnectionForm { form, .. } => form.clone().into_any_element(),
             Screen::Home {
                 website: Some(OpenWebsite { page, .. }),
                 ..
-            } => rise_in(screen.child(page.clone()), "website"),
-            Screen::Home { home, .. } => rise_in(screen.child(home.clone()), "home"),
+            } => page.clone().into_any_element(),
+            Screen::Home { home, .. } => home.clone().into_any_element(),
         };
         div()
             .id("root")
@@ -255,9 +259,11 @@ impl Render for RootView {
                 root.key_context(website::KEY_CONTEXT)
                     .on_action(cx.listener(Self::go_back))
             })
+            .relative()
             .size_full()
             .bg(rgb(palette.window))
             .text_color(rgb(palette.text))
             .child(screen)
+            .child(self.veil.clone().cached(Veil::layout()))
     }
 }

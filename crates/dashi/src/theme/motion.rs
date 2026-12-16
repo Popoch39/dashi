@@ -4,7 +4,8 @@
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    Animation, AnimationElement, AnimationExt as _, App, ElementId, IntoElement, Styled, Window,
+    Animation, AnimationElement, AnimationExt as _, App, Context, ElementId, IntoElement, Styled,
+    Task, Window,
     base::{Easing, Interpolate, Transition, TransitionId, transition},
     component::Theme,
     ease_in_out, px,
@@ -67,14 +68,37 @@ impl Entrance {
         }
     }
 
-    /// How far in it is, from 0 to 1. It notifies the current view on every frame until it is
-    /// in, so call it in a cached view.
+    /// Whether it is still to start.
+    pub fn is_awaited(&self, cx: &App) -> bool {
+        !cx.reduce_motion() && cx.background_executor().now() < self.start
+    }
+
+    /// Notifies the view once this starts, if that is later: until then nothing moves, so
+    /// [`progress`](Self::progress) asks for no frame. Keep the task for as long as the view.
+    pub fn wake<T: 'static>(&self, cx: &mut Context<T>) -> Option<Task<()>> {
+        if !self.is_awaited(cx) {
+            return None;
+        }
+        let executor = cx.background_executor();
+        let wait = self.start.saturating_duration_since(executor.now());
+        // Never too early, which some systems are by less than this.
+        let timer = executor.timer(wait + Duration::from_millis(1));
+        Some(cx.spawn(async move |view, cx| {
+            timer.await;
+            view.update(cx, |_, cx| cx.notify()).ok();
+        }))
+    }
+
+    /// How far in it is, from 0 to 1. It notifies the current view on every frame from the start
+    /// until it is in, so call it in a cached view.
     pub fn progress(&self, window: &Window, cx: &App) -> f32 {
         if cx.reduce_motion() {
             return 1.;
         }
         let now = cx.background_executor().now();
-        let elapsed = now.saturating_duration_since(self.start);
+        let Some(elapsed) = now.checked_duration_since(self.start) else {
+            return 0.;
+        };
         if elapsed >= self.duration {
             return 1.;
         }

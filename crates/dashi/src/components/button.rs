@@ -3,7 +3,7 @@
 //! the fill, keeps the focus, the keys, the spinner and the accessibility.
 
 use gpui_kit::{
-    App, ClickEvent, Div, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
+    App, ClickEvent, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement as _,
     IntoElement, ParentElement as _, RenderOnce, SharedString, Styled, Window,
     assets::IconName,
     component::{
@@ -15,21 +15,17 @@ use gpui_kit::{
     px, rgb,
 };
 
-use super::PointerState;
+use super::control::Control;
 use crate::theme::{
-    metrics::{RADIUS_BUTTON, RADIUS_CONTROL, RING_GAP, RING_WIDTH},
-    motion::ease_control,
+    metrics::{RADIUS_BUTTON, RADIUS_CONTROL},
     palette::Palette,
     typography::TEXT_SIZE,
 };
 
-const ACCENT_HEIGHT: f32 = 44.;
 const OUTLINE_HEIGHT: f32 = 34.;
 /// The space on each side of the content, and the one before a leading icon.
 const PADDING: f32 = 12.;
 const ICON_PADDING: f32 = 8.;
-/// How far the fill draws back on each side under a press, as a share of the width.
-pub(super) const PRESS_INSET: f32 = 0.02;
 const ICON_SIZE: f32 = 16.;
 /// The share of the size of a gpui-kit button its icon takes.
 const KIT_ICON_SHARE: f32 = 0.75;
@@ -66,6 +62,9 @@ pub struct Button {
 }
 
 impl Button {
+    /// How tall the call to action is, in logical pixels.
+    pub const ACCENT_HEIGHT: f32 = 44.;
+
     /// The call to action of a screen, which has one at most. It fills the width it is given.
     pub fn accent(id: impl Into<ElementId>, label: impl Into<SharedString>, cx: &App) -> Self {
         let palette = Palette::of(cx);
@@ -77,7 +76,7 @@ impl Button {
             edge: None,
             text: rgb(palette.on_accent).into(),
             weight: FontWeight::SEMIBOLD,
-            height: ACCENT_HEIGHT,
+            height: Self::ACCENT_HEIGHT,
             radius: RADIUS_BUTTON,
             fills_width: true,
         };
@@ -199,63 +198,21 @@ impl Button {
 
 impl RenderOnce for Button {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = self.id.clone();
-        let loading = self.loading;
-        let pointer = PointerState::track(&id, window, cx);
-        let focus_handle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
-        // As CSS `:focus-visible`: a click focuses the button without a ring.
-        let shows_focus = focus_handle.is_focused(window) && window.last_input_was_keyboard();
-        let hovered = pointer.hovered(cx) && !loading;
-        let pressed = pointer.pressed(cx) && !loading;
-
+        let control = Control::track(&self.id, window, cx);
+        let takes_press = !self.loading;
+        let hovered = control.hovered(cx) && takes_press;
         let target = |shades: &Shades| if hovered { shades.hover } else { shades.rest };
-        let fill = ease_control((id.clone(), "fill"), target(&self.look.fill), window, cx);
+        let fill = target(&self.look.fill);
         let edge = self.look.edge.as_ref().map(target);
-        let edge = edge.map(|edge| ease_control((id.clone(), "edge"), edge, window, cx));
-        let inset = if pressed { PRESS_INSET } else { 0. };
-        let inset = ease_control((id.clone(), "press"), inset, window, cx);
+        let surface = control.surface(fill, edge, self.look.radius, takes_press, window, cx);
 
-        let radius = self.look.radius;
-        let fill = fill_layer(fill, inset, radius)
-            .when_some(edge, |fill, edge| fill.border_1().border_color(edge));
-
-        pointer
-            .attach(div().id(id))
+        control
+            .attach(div().id(self.id.clone()))
             .relative()
             .flex_none()
             .when(self.look.fills_width, Styled::w_full)
             .h(px(self.look.height))
-            .child(fill)
-            .when(shows_focus, |button| button.child(focus_ring(radius, cx)))
-            .child(self.kit_button(&focus_handle, cx))
+            .child(surface)
+            .child(self.kit_button(control.focus_handle(), cx))
     }
-}
-
-/// The fill of the button, drawn back from its edges by `inset`, a share of its size.
-pub(super) fn fill_layer(fill: Hsla, inset: f32, radius: f32) -> Div {
-    let inset = gpui_kit::relative(inset);
-    div()
-        .absolute()
-        .top(inset)
-        .bottom(inset)
-        .left(inset)
-        .right(inset)
-        .rounded(px(radius))
-        .bg(fill)
-}
-
-pub(super) fn focus_ring(radius: f32, cx: &App) -> impl IntoElement {
-    let offset = px(-(RING_GAP + RING_WIDTH));
-    div()
-        .absolute()
-        .top(offset)
-        .bottom(offset)
-        .left(offset)
-        .right(offset)
-        .rounded(px(radius + RING_GAP + RING_WIDTH))
-        .border(px(RING_WIDTH))
-        .border_color(rgb(Palette::of(cx).focus_ring))
 }

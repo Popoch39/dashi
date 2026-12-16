@@ -1,5 +1,6 @@
 //! The first screen: the URL of a Server and an API key, checked before moving on.
 
+mod connect_button;
 mod failure;
 mod view;
 
@@ -7,15 +8,17 @@ use std::sync::Arc;
 
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _,
-    StyleRefinement, Styled as _, Subscription, Task, Window,
-    component::input::{InputEvent, InputState},
+    Subscription, Task, Window,
+    component::input::{InputContentType, InputEvent, InputState},
 };
 use umami::{Client, ServerUrl, Website};
 
 use crate::{
+    components::FieldFrame,
     connections::{ConnectionEvent, Connections},
     services::runtime_bridge::RuntimeBridge,
 };
+use connect_button::ConnectButton;
 use failure::Failure;
 
 /// The Connection works: what the form leads to.
@@ -31,11 +34,19 @@ enum Field {
     ApiKey,
 }
 
+impl Field {
+    const ALL: [Self; 2] = [Self::ServerUrl, Self::ApiKey];
+}
+
+/// Not a cached view, but what moves in it is: the frames of the fields and the button.
 pub struct ConnectionForm {
     /// Its window, to move the keyboard focus to what has to be corrected.
     window: AnyWindowHandle,
     server_url: Entity<InputState>,
     api_key: Entity<InputState>,
+    server_url_frame: Entity<FieldFrame>,
+    api_key_frame: Entity<FieldFrame>,
+    connect_button: Entity<ConnectButton>,
     /// The check in progress.
     check: Option<Task<()>>,
     /// The fields left empty at the last attempt.
@@ -43,7 +54,7 @@ pub struct ConnectionForm {
     failure: Option<Failure>,
     /// Whether the API key would cross a network unencrypted.
     is_exposed: bool,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 5],
 }
 
 impl EventEmitter<Connected> for ConnectionForm {}
@@ -73,6 +84,7 @@ impl ConnectionForm {
             cx.subscribe(&connections, Self::on_connection_event),
             // The form tells how long the key is kept.
             cx.observe(&connections, |_, _, cx| cx.notify()),
+            cx.observe_self(Self::update_controls),
         ];
         let first_empty = if server.is_some() {
             &api_key
@@ -80,8 +92,18 @@ impl ConnectionForm {
             &server_url
         };
         first_empty.read(cx).focus_handle(cx).focus(window, cx);
+        let form = cx.weak_entity();
         let mut form = Self {
             window: window.window_handle(),
+            server_url_frame: cx.new(|_| {
+                let (kind, state) = (InputContentType::Url, server_url.clone());
+                FieldFrame::new("server-url", "Server URL", kind, state)
+            }),
+            api_key_frame: cx.new(|_| {
+                let (kind, state) = (InputContentType::Password, api_key.clone());
+                FieldFrame::new("api-key", "API key", kind, state)
+            }),
+            connect_button: cx.new(|_| ConnectButton::new(form)),
             server_url,
             api_key,
             check: None,
@@ -100,15 +122,10 @@ impl ConnectionForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self {
-            failure: Some(Failure::key_refused()),
-            ..Self::new(server, window, cx)
-        }
-    }
-
-    /// The whole window: the form is a cached view, since its controls animate.
-    pub fn layout() -> StyleRefinement {
-        StyleRefinement::default().size_full()
+        let mut form = Self::new(server, window, cx);
+        form.failure = Some(Failure::key_refused());
+        form.update_controls(cx);
+        form
     }
 
     fn input(&self, field: Field) -> &Entity<InputState> {
@@ -116,6 +133,27 @@ impl ConnectionForm {
             Field::ServerUrl => &self.server_url,
             Field::ApiKey => &self.api_key,
         }
+    }
+
+    fn frame(&self, field: Field) -> &Entity<FieldFrame> {
+        match field {
+            Field::ServerUrl => &self.server_url_frame,
+            Field::ApiKey => &self.api_key_frame,
+        }
+    }
+
+    /// Brings the views of the controls in step with the form.
+    fn update_controls(&mut self, cx: &mut Context<Self>) {
+        let is_checking = self.is_checking();
+        for field in Field::ALL {
+            let is_at_fault = self.is_at_fault(field);
+            self.frame(field).update(cx, |frame, cx| {
+                frame.set_invalid(is_at_fault, cx);
+                frame.set_readonly(is_checking, cx);
+            });
+        }
+        self.connect_button
+            .update(cx, |button, cx| button.set_checking(is_checking, cx));
     }
 
     fn focus(&self, field: Field, cx: &mut Context<Self>) {
@@ -201,7 +239,7 @@ impl ConnectionForm {
     }
 
     fn find_empty_fields(&self, cx: &App) -> Vec<Field> {
-        [Field::ServerUrl, Field::ApiKey]
+        Field::ALL
             .into_iter()
             .filter(|field| self.input(*field).read(cx).value().trim().is_empty())
             .collect()

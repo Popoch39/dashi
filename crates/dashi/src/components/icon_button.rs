@@ -6,17 +6,14 @@ use gpui_kit::{
     ParentElement as _, RenderOnce, Role, SharedString, Stateful, StatefulInteractiveElement as _,
     StyleRefinement, Styled, TestSupportExt as _, Transformation, Window,
     assets::IconName,
-    component::{Icon, Selectable, menu::DropdownMenu, tooltip::Tooltip},
+    component::{Icon, Selectable, label::Label, menu::DropdownMenu, tooltip::Tooltip},
     div, percentage,
     prelude::FluentBuilder as _,
     px, rgb,
 };
 
-use super::{
-    PointerState,
-    button::{PRESS_INSET, fill_layer, focus_ring},
-};
-use crate::theme::{metrics::RADIUS_CONTROL, motion::ease_control, palette::Palette};
+use super::control::Control;
+use crate::theme::{metrics::RADIUS_CONTROL, palette::Palette};
 
 const ICON_SIZE: f32 = 16.;
 
@@ -101,31 +98,30 @@ impl DropdownMenu for IconButton {}
 
 impl RenderOnce for IconButton {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let id = self.id;
-        let pointer = PointerState::track(&id, window, cx);
-        let focus_handle = window
-            .use_keyed_state((id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
-            .read(cx)
-            .clone();
-        let shows_focus = focus_handle.is_focused(window) && window.last_input_was_keyboard();
-
+        let control = Control::track(&self.id, window, cx);
         let palette = Palette::of(cx);
+        let icon_color = rgb(palette.text_strong);
         let fill: Hsla = rgb(palette.hover).into();
-        let is_filled = self.is_open || pointer.hovered(cx);
+        let is_filled = self.is_open || control.hovered(cx);
         // Transparent as the fill itself, so that only its opacity eases.
         let fill = if is_filled { fill } else { fill.opacity(0.) };
-        let fill = ease_control((id.clone(), "fill"), fill, window, cx);
-        let inset = if pointer.pressed(cx) { PRESS_INSET } else { 0. };
-        let inset = ease_control((id, "press"), inset, window, cx);
+        let surface = control.surface(fill, None, RADIUS_CONTROL, true, window, cx);
 
         let tooltip = self.label.clone();
-        pointer
+        control
             .attach(self.base)
             .role(Role::Button)
             .aria_label(self.label)
             .test_support()
-            .track_focus(&focus_handle.tab_stop(true))
-            .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+            .track_focus(&control.focus_handle().clone().tab_stop(true))
+            // It would stay over the menu.
+            .when(!self.is_open, |button| {
+                button.tooltip(move |window, cx| {
+                    // A label, as the tests read no other text.
+                    let label = tooltip.clone();
+                    Tooltip::element(move |_, _| Label::new(label.clone())).build(window, cx)
+                })
+            })
             .when_some(self.on_click, |button, handler| button.on_click(handler))
             .relative()
             .flex()
@@ -133,15 +129,12 @@ impl RenderOnce for IconButton {
             .items_center()
             .justify_center()
             .size(px(self.size))
-            .child(fill_layer(fill, inset, RADIUS_CONTROL))
-            .when(shows_focus, |button| {
-                button.child(focus_ring(RADIUS_CONTROL, cx))
-            })
+            .child(surface)
             .child(
                 Icon::new(self.icon)
                     .transform(Transformation::rotate(percentage(self.turned)))
                     .size(px(ICON_SIZE))
-                    .text_color(rgb(palette.text_strong)),
+                    .text_color(icon_color),
             )
     }
 }
