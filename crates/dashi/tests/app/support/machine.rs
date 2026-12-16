@@ -7,6 +7,8 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    thread,
+    time::{Duration, Instant},
 };
 
 use dashi::environment::Environment;
@@ -17,6 +19,8 @@ use super::{folder::TestFolder, keyring::MemoryKeyring};
 
 /// When a test starts unless it says otherwise. The test clock moves on from here.
 const START: &str = "2026-12-16T16:17:00+01:00[Europe/Paris]";
+/// Real time given to the app to save its preferences.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What the app is given instead of the real machine.
 pub struct Machine {
@@ -68,6 +72,19 @@ impl Machine {
     /// The file of the preferences.
     pub fn preferences_file(&self) -> PathBuf {
         self.preferences.path().join("preferences.json")
+    }
+
+    /// Replaces the preferences by `preferences`, once they hold `saved`: the app saves them in the
+    /// background.
+    #[track_caller]
+    pub fn replace_preferences(&self, saved: &str, preferences: &str) {
+        let file = self.preferences_file();
+        let deadline = Instant::now() + PATIENCE;
+        while !fs::read_to_string(&file).is_ok_and(|content| content.contains(saved)) {
+            assert!(Instant::now() < deadline, "{saved:?} was never saved");
+            thread::sleep(Duration::from_millis(2));
+        }
+        fs::write(file, preferences).expect("the folder is writable");
     }
 
     /// The content of every file the app wrote.

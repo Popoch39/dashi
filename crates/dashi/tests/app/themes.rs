@@ -191,9 +191,10 @@ fn preferences_that_cannot_be_read_follow_the_system_and_keep_the_next_choice(
 #[gpui_kit::test]
 fn a_theme_that_cannot_be_read_does_not_lose_the_connection(cx: &mut TestAppContext) {
     let dashi = connected(cx);
-    let connection = format!(r#"[{{"server_url": "{}"}}]"#, dashi.umami.url());
+    let url = dashi.umami.url();
+    let connection = format!(r#"[{{"server_url": "{url}"}}]"#);
     let preferences = format!(r#"{{"connections": {connection}, "theme": "purple"}}"#);
-    fs::write(dashi.machine.preferences_file(), preferences).expect("the folder is writable");
+    dashi.machine.replace_preferences(&url, &preferences);
 
     let mut dashi = dashi.relaunch();
 

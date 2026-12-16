@@ -476,5 +476,7 @@ fn website_at(time: &str, cx: &mut TestAppContext) -> Dashi {
     dashi.wait_for_text("Shop");
     dashi.click("Shop");
     dashi.wait_for_text("3,985");
+    // Or what the test asks for next could reach the Server first.
+    dashi.umami.wait_for_requests("/pageviews", 1);
     dashi
 }

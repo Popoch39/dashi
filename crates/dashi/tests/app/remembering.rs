@@ -35,6 +35,19 @@ fn connected(cx: &mut TestAppContext) -> Dashi {
     connected_on(Machine::new(), cx)
 }
 
+/// The same, launched again while that Umami is down.
+fn relaunched_while_down(cx: &mut TestAppContext) -> Dashi {
+    let dashi = connected(cx);
+    dashi.umami.break_down(503);
+    // The failure comes once the window is active, as it opens inactive in the tests: before, the
+    // app would ask again as soon as it is.
+    dashi.umami.slow_down(Duration::from_millis(100));
+    let mut dashi = dashi.relaunch();
+    dashi.wait_for_text(NOT_LOADED);
+    dashi.umami.slow_down(Duration::ZERO);
+    dashi
+}
+
 /// The Server without its protocol.
 fn host(umami: &Umami) -> String {
     let url = umami.url();
@@ -421,11 +434,7 @@ fn connecting_to_another_server_replaces_the_connection(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn a_server_down_at_launch_keeps_the_connection(cx: &mut TestAppContext) {
-    let dashi = connected(cx);
-    dashi.umami.break_down(503);
-
-    let mut dashi = dashi.relaunch();
-    dashi.wait_for_text(NOT_LOADED);
+    let mut dashi = relaunched_while_down(cx);
     assert!(dashi.shows("The server answered with an error (503)."));
 
     dashi.umami.recover();
@@ -445,10 +454,7 @@ fn a_server_down_at_launch_is_asked_again_without_the_user(cx: &mut TestAppConte
         ("with Ctrl+R", |dashi| dashi.press("secondary-r")),
     ];
     for (name, trigger) in triggers {
-        let dashi = connected(cx);
-        dashi.umami.break_down(503);
-        let mut dashi = dashi.relaunch();
-        dashi.wait_for_text(NOT_LOADED);
+        let mut dashi = relaunched_while_down(cx);
         let before = dashi.umami.requested_paths().len();
         dashi.umami.slow_down(Duration::from_millis(200));
         dashi.umami.recover();
@@ -463,10 +469,7 @@ fn a_server_down_at_launch_is_asked_again_without_the_user(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn a_server_down_at_launch_is_left_alone_while_the_window_is_inactive(cx: &mut TestAppContext) {
-    let dashi = connected(cx);
-    dashi.umami.break_down(503);
-    let mut dashi = dashi.relaunch();
-    dashi.wait_for_text(NOT_LOADED);
+    let mut dashi = relaunched_while_down(cx);
     let before = dashi.umami.requested_paths().len();
 
     dashi.deactivate();
@@ -492,10 +495,7 @@ fn a_server_that_moved_before_the_launch_says_where_to(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn the_connection_can_be_changed_when_its_server_is_down(cx: &mut TestAppContext) {
-    let dashi = connected(cx);
-    dashi.umami.break_down(503);
-    let mut dashi = dashi.relaunch();
-    dashi.wait_for_text(NOT_LOADED);
+    let mut dashi = relaunched_while_down(cx);
 
     dashi.click("Change the connection");
 
@@ -508,12 +508,9 @@ fn the_connection_can_be_changed_when_its_server_is_down(cx: &mut TestAppContext
 fn a_change_keeps_what_another_dashi_changed_meanwhile(cx: &mut TestAppContext) {
     let mut dashi = connected(cx);
     let url = dashi.umami.url();
-    let write = |dashi: &Dashi, preferences: String| {
-        fs::write(dashi.machine.preferences_file(), preferences).expect("the folder is writable");
-    };
-    write(
-        &dashi,
-        format!(r#"{{"connections": [{{"server_url": "{url}"}}], "theme": "dark"}}"#),
+    dashi.machine.replace_preferences(
+        &url,
+        &format!(r#"{{"connections": [{{"server_url": "{url}"}}], "theme": "dark"}}"#),
     );
 
     ask_to_disconnect(&mut dashi);
@@ -525,7 +522,9 @@ fn a_change_keeps_what_another_dashi_changed_meanwhile(cx: &mut TestAppContext) 
 
     dashi.connect();
     dashi.wait_for_text("Blog");
-    write(&dashi, r#"{"connections": [], "theme": "dark"}"#.to_owned());
+    dashi
+        .machine
+        .replace_preferences(&url, r#"{"connections": [], "theme": "dark"}"#);
     dashi.click("More");
     dashi.click("Light");
 

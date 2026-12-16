@@ -85,6 +85,7 @@ fn home_refreshes_at_once_when_the_user_comes_back_to_it_late(cx: &mut TestAppCo
     dashi.advance(MINUTE);
     dashi.wait_for_text("Updated 16:18");
     dashi.umami.set_visitors("Shop", 13, &[1]);
+    dashi.umami.slow_down(SLOW);
 
     dashi.press("escape");
 
@@ -483,11 +484,12 @@ fn a_late_answer_of_a_refresh_does_not_replace_a_newer_one(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_periods_move_with_the_clock(cx: &mut TestAppContext) {
     // The bounds in milliseconds, worked out with the `date` command.
-    for (now, period, tick, start, end) in [
+    for (now, period, tick, updated, start, end) in [
         (
             "2026-12-16T23:59:00+01:00[Europe/Paris]",
             "7 days",
             "Thu 17",
+            "Updated 00:00",
             "1796943600000", // 2026-12-11 00:00 +01:00
             "1797462000000", // 2026-12-17 00:00 +01:00
         ),
@@ -495,6 +497,7 @@ fn the_periods_move_with_the_clock(cx: &mut TestAppContext) {
             "2026-12-16T16:59:00+01:00[Europe/Paris]",
             "24 hours",
             "17:00",
+            "Updated 17:00",
             "1797354000000", // 2026-12-15 18:00 +01:00
             "1797436800000", // 2026-12-16 17:00 +01:00
         ),
@@ -512,6 +515,8 @@ fn the_periods_move_with_the_clock(cx: &mut TestAppContext) {
         dashi.advance(MINUTE);
 
         dashi.wait_for_text(tick);
+        // The chart can come before the key figures.
+        dashi.wait_for_text(updated);
         for route in ["/stats", "/pageviews"] {
             let requests = dashi.umami.parameters_of(route);
             let last = requests.last().expect("a request");
