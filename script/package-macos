@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Packages Dashi for macOS: dist/dashi-<version>-macos-universal.dmg, a disk image with Dashi.app,
+# whose executable runs on Apple silicon and on Intel. Needs a Mac.
+# Usage: script/package-macos [<Apple silicon executable> <Intel executable>]
+# The executables are by default those of cargo build --release --locked for both targets.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+apple_silicon=${1:-target/aarch64-apple-darwin/release/dashi}
+intel=${2:-target/x86_64-apple-darwin/release/dashi}
+version=$(script/version)
+name="dashi-$version-macos-universal"
+stage="dist/$name"
+contents="$stage/Dashi.app/Contents"
+
+rm -rf "$stage"
+mkdir -p "$contents/MacOS" "$contents/Resources"
+sed "s|@VERSION@|$version|g" packaging/macos/Info.plist > "$contents/Info.plist"
+cp packaging/macos/AppIcon.icns "$contents/Resources/AppIcon.icns"
+script/copy-licenses "$contents/Resources/licenses"
+lipo -create -output "$contents/MacOS/dashi" "$apple_silicon" "$intel"
+chmod 755 "$contents/MacOS/dashi"
+# An ad-hoc signature, without an Apple Developer ID: Apple silicon runs nothing without one.
+codesign --force --sign - "$stage/Dashi.app"
+ln -s /Applications "$stage/Applications"
+
+hdiutil create -volname Dashi -srcfolder "$stage" -ov -format UDZO "dist/$name.dmg"
+rm -rf "$stage"
+echo "dist/$name.dmg"
