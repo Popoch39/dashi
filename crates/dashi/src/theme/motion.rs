@@ -1,7 +1,7 @@
 //! How the interface moves: how long a change takes and how it eases, so that every screen moves
 //! alike. gpui ends each of these at once when the system asks for reduced motion.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{
     Animation, AnimationElement, AnimationExt as _, App, ElementId, IntoElement, Styled, Window,
@@ -23,7 +23,7 @@ pub const QUICK: Duration = Duration::from_millis(140);
 pub const CONTROL: Duration = Duration::from_millis(160);
 /// Something that appears: a screen, a message.
 const ENTRANCE: Duration = Duration::from_millis(200);
-/// The slowest change, for gpui-kit's larger motions.
+/// The slowest change: a part of a screen that comes in, and gpui-kit's larger motions.
 pub const SLOW: Duration = Duration::from_millis(260);
 
 /// One breath of what stands for something that loads.
@@ -34,7 +34,48 @@ const PULSE_STEPS: usize = 42;
 const PULSE_DEPTH: f32 = 0.4;
 
 /// How far below its place something starts as it rises in, in logical pixels.
-const RISE: f32 = 8.;
+pub const RISE: f32 = 8.;
+
+/// Something that comes in once, at a time of its own. Unlike [`rise_in`], it does not play again
+/// when its element leaves the screen and comes back, as the rows of a long list do.
+#[derive(Clone, Copy)]
+pub struct Entrance {
+    start: Instant,
+    duration: Duration,
+}
+
+impl Entrance {
+    /// Content that takes the place of its placeholder, now.
+    pub fn of_content(cx: &App) -> Self {
+        Self {
+            start: cx.background_executor().now(),
+            duration: ENTRANCE,
+        }
+    }
+
+    /// A part of a screen that comes in `delay` from now.
+    pub fn of_part(delay: Duration, cx: &App) -> Self {
+        Self {
+            start: cx.background_executor().now() + delay,
+            duration: SLOW,
+        }
+    }
+
+    /// How far in it is, from 0 to 1. It notifies the current view on every frame until it is
+    /// in, so call it in a cached view.
+    pub fn progress(&self, window: &Window, cx: &App) -> f32 {
+        if cx.reduce_motion() {
+            return 1.;
+        }
+        let now = cx.background_executor().now();
+        let elapsed = now.saturating_duration_since(self.start);
+        if elapsed >= self.duration {
+            return 1.;
+        }
+        window.request_animation_frame();
+        EASE.sample(elapsed.div_duration_f32(self.duration))
+    }
+}
 
 /// Eases a value of a control, such as its fill, towards `target`. Keyed by `id`. It notifies the
 /// current view on every frame of the change, so call it in a cached view.

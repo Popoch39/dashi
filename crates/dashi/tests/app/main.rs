@@ -2,6 +2,7 @@
 //! a simulated Umami. The tests do what a user does, and check what is shown and what the Server
 //! received.
 
+mod cards;
 mod connecting;
 mod screenshots;
 mod support;

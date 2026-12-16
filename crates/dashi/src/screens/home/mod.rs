@@ -1,100 +1,163 @@
-//! Home: every Website the user can consult.
+//! Home: every Website the user can consult, with its last 7 days.
 
-mod website_row;
+mod card;
+mod view;
 
-use std::sync::Arc;
+use std::{
+    collections::{HashMap, VecDeque},
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui_kit::{
-    Context, EventEmitter, FocusHandle, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
-    component::{label::Label, v_flex},
-    prelude::FluentBuilder as _,
-    px, rgb,
+    AppContext as _, Context, Entity, EventEmitter, Focusable as _, ScrollStrategy, SharedString,
+    Task, UniformListScrollHandle, Window,
 };
-use umami::{Client, Website};
+use umami::{Client, Period, VisitorTrend, Website};
 
-use crate::theme::{
-    metrics::{PAGE_PADDING, RADIUS_PANEL, resting_shadow},
-    palette::Palette,
-    typography::Typography as _,
-};
-use website_row::WebsiteRow;
+use crate::{environment::Environment, services::runtime_bridge::RuntimeBridge};
+use card::{CardEvent, WebsiteCard};
 
-const TITLE_SIZE: f32 = 32.;
-const HEADER_GAP: f32 = 16.;
+/// How many requests for figures run at the same time, to spare the Server.
+const REQUESTS_AT_ONCE: usize = 4;
+/// The cards come in one after the other, this far apart, up to this many.
+const CARD_STAGGER: Duration = Duration::from_millis(30);
+const STAGGERED_CARDS: usize = 8;
 
-/// What the user asks for on Home.
+/// What Home leads to.
 pub enum HomeEvent {
     OpenWebsite(Website),
 }
 
+/// The cards whose figures are asked for together.
+type Batch = Vec<Entity<WebsiteCard>>;
+type Trends = Result<HashMap<String, VisitorTrend>, umami::Error>;
+
 pub struct Home {
+    client: Arc<Client>,
     /// The Server, as its users know it.
     server: SharedString,
-    /// Each with the focus of its row, which outlives the screen.
-    websites: Vec<(Website, FocusHandle)>,
+    cards: Rc<[Entity<WebsiteCard>]>,
+    scroll: UniformListScrollHandle,
+    /// The cards whose figures are still to ask for, from the top of the screen.
+    waiting: VecDeque<Batch>,
+    requests: [Option<Task<()>>; REQUESTS_AT_ONCE],
 }
 
 impl EventEmitter<HomeEvent> for Home {}
 
 impl Home {
-    pub fn new(client: &Arc<Client>, websites: Vec<Website>, cx: &mut Context<Self>) -> Self {
-        Self {
+    pub fn new(
+        client: Arc<Client>,
+        websites: Vec<Website>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let cards = websites
+            .into_iter()
+            .enumerate()
+            .map(|(position, website)| Self::card(position, website, window, cx))
+            .collect();
+        let mut home = Self {
             server: client.server().host().into(),
-            websites: websites
-                .into_iter()
-                .map(|website| (website, cx.focus_handle()))
-                .collect(),
+            client,
+            cards,
+            scroll: UniformListScrollHandle::new(),
+            waiting: VecDeque::new(),
+            requests: [const { None }; REQUESTS_AT_ONCE],
+        };
+        home.load_figures(cx);
+        home
+    }
+
+    fn card(
+        position: usize,
+        website: Website,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<WebsiteCard> {
+        let delay = CARD_STAGGER * position.min(STAGGERED_CARDS) as u32;
+        let card = cx.new(|cx| WebsiteCard::new(website, delay, window, cx));
+        cx.subscribe_in(&card, window, |home, card, event, window, cx| match event {
+            CardEvent::Activated => {
+                let website = card.read(cx).website().clone();
+                cx.emit(HomeEvent::OpenWebsite(website));
+            }
+            CardEvent::Reached => home.bring_into_view(card, window, cx),
+        })
+        .detach();
+        card
+    }
+
+    /// Scrolls to the row of `card`, in the middle: the rows around it are then drawn too, and the
+    /// keyboard can move on to them.
+    fn bring_into_view(&self, card: &Entity<WebsiteCard>, window: &Window, cx: &mut Context<Self>) {
+        if let Some(position) = self.cards.iter().position(|other| other == card) {
+            let row = position / view::columns(window);
+            self.scroll
+                .scroll_to_item_strict(row, ScrollStrategy::Center);
+            cx.notify();
         }
     }
 
-    fn row(&self, position: usize, cx: &mut Context<Self>) -> WebsiteRow {
-        let (website, focus_handle) = &self.websites[position];
-        WebsiteRow::new(website, focus_handle)
-            .first(position == 0)
-            .on_open(cx.listener(move |home, _, _, cx| {
-                let (website, _) = &home.websites[position];
-                cx.emit(HomeEvent::OpenWebsite(website.clone()));
-            }))
+    /// Gives the keyboard focus back to the card of the Website `id`, which the user opened. The
+    /// window may have been resized since: only a card on screen can keep the focus.
+    pub fn return_to(&self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut cards = self.cards.iter();
+        let Some(position) = cards.position(|card| card.read(cx).website().id == id) else {
+            return;
+        };
+        let row = position / view::columns(window);
+        self.scroll.scroll_to_item(row, ScrollStrategy::Center);
+        self.cards[position].focus_handle(cx).focus(window, cx);
+        cx.notify();
     }
 
-    fn header(&self, palette: &Palette) -> impl IntoElement + use<> {
-        v_flex()
-            .flex_none()
-            .child(
-                Label::new(self.server.clone())
-                    .small_text()
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(rgb(palette.text_muted)),
+    /// Asks for the figures of every card, some at a time.
+    fn load_figures(&mut self, cx: &mut Context<Self>) {
+        self.waiting = self
+            .cards
+            .chunks(Client::TRENDS_PER_CALL)
+            .map(<[_]>::to_vec)
+            .collect();
+        for slot in 0..REQUESTS_AT_ONCE {
+            self.load_next_batch(slot, cx);
+        }
+    }
+
+    /// Asks for the figures of the next cards that wait for them, then goes on in the same `slot`
+    /// until none is left.
+    fn load_next_batch(&mut self, slot: usize, cx: &mut Context<Self>) {
+        self.requests[slot] = self.waiting.pop_front().map(|batch| {
+            let client = self.client.clone();
+            let ids: Vec<_> = batch
+                .iter()
+                .map(|card| card.read(cx).website().id.clone())
+                .collect();
+            let period = Period::last_7_days(&Environment::now(cx));
+            RuntimeBridge::load(
+                async move { client.visitor_trends(&ids, &period).await },
+                move |home: &mut Self, trends, cx| {
+                    show_figures(&batch, &trends, cx);
+                    home.load_next_batch(slot, cx);
+                },
+                cx,
             )
-            .child(Label::new("Websites").display_text(TITLE_SIZE))
+        });
     }
 }
 
-impl Render for Home {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = Palette::of(cx);
-        let rows: Vec<_> = (0..self.websites.len())
-            .map(|position| self.row(position, cx))
-            .collect();
-        v_flex()
-            .id("home")
-            .size_full()
-            .overflow_y_scroll()
-            .p(px(PAGE_PADDING))
-            .gap(px(HEADER_GAP))
-            .child(self.header(palette))
-            .when(!self.websites.is_empty(), |home| {
-                home.child(
-                    v_flex()
-                        .flex_none()
-                        .rounded(px(RADIUS_PANEL))
-                        .border_1()
-                        .border_color(rgb(palette.border))
-                        .bg(rgb(palette.surface))
-                        .shadow(resting_shadow(cx))
-                        .children(rows),
-                )
-            })
+/// Hands each card its figures. A card can be left without any by a failure, or by a Server that
+/// no longer lets the user see its Website.
+fn show_figures(batch: &Batch, trends: &Trends, cx: &mut Context<Home>) {
+    for card in batch {
+        card.update(cx, |card, cx| {
+            let trend = trends
+                .as_ref()
+                .ok()
+                .and_then(|trends| trends.get(&card.website().id));
+            card.show_figures(trend, cx);
+        });
     }
 }

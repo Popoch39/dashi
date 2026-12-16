@@ -17,7 +17,7 @@ use gpui_kit::{
 
 use super::PointerState;
 use crate::theme::{
-    metrics::{RADIUS_BUTTON, RADIUS_CONTROL},
+    metrics::{RADIUS_BUTTON, RADIUS_CONTROL, RING_GAP, RING_WIDTH},
     motion::ease_control,
     palette::Palette,
     typography::TEXT_SIZE,
@@ -33,9 +33,6 @@ const PRESS_INSET: f32 = 0.02;
 const ICON_SIZE: f32 = 16.;
 /// The share of the size of a gpui-kit button its icon takes.
 const KIT_ICON_SHARE: f32 = 0.75;
-/// The focus ring: this wide, this far outside the button.
-const RING_WIDTH: f32 = 2.;
-const RING_GAP: f32 = 2.;
 
 type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 

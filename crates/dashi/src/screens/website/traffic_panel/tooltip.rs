@@ -84,7 +84,7 @@ fn row(series: Series, shown: &Point, cx: &App) -> impl IntoElement + use<> {
         .gap(px(COLUMN_GAP))
         .child(series.key(cx))
         .child(
-            Label::new(format::grouped(series.value(shown)))
+            Label::new(format::full_number(series.value(shown)))
                 .id("value")
                 .small_text()
                 .font_weight(FontWeight::MEDIUM),

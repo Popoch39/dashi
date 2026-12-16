@@ -1,4 +1,4 @@
-//! Numbers in words short enough to be grasped at a glance.
+//! How numbers read: short enough to be grasped at a glance, or in full.
 
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ const SUFFIXES: [&str; 4] = ["K", "M", "B", "T"];
 /// `3,315` whole up to 9,999, then `12.9K` or `1.2M`.
 pub fn number(value: u64) -> SharedString {
     if value < SHORTENED_FROM {
-        return grouped(value).into();
+        return full_number(value).into();
     }
     let mut tenths = value as f64 / 100.;
     let mut suffixes = SUFFIXES.iter().peekable();
@@ -25,11 +25,16 @@ pub fn number(value: u64) -> SharedString {
 }
 
 /// `value` whole, with its thousands set apart: `1,234,567`.
-pub fn grouped(value: u64) -> String {
-    match (value / 1_000, value % 1_000) {
-        (0, rest) => rest.to_string(),
-        (thousands, rest) => format!("{},{rest:03}", grouped(thousands)),
+pub fn full_number(value: u64) -> String {
+    let digits = value.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (position, digit) in digits.chars().enumerate() {
+        if position > 0 && (digits.len() - position).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
     }
+    text
 }
 
 /// `38s`, `1m 42s` or `1h 05m`. The seconds are left out from an hour on.

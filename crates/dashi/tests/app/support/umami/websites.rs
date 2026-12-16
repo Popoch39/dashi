@@ -3,7 +3,9 @@
 use serde_json::{Value, json};
 use wiremock::{Request, ResponseTemplate};
 
-use super::{State, answers, key_figures::Figures, teams::TeamId, traffic::DayCount};
+use super::{
+    State, answers, charts::Visitors, key_figures::Figures, teams::TeamId, traffic::DayCount,
+};
 
 pub struct Website {
     id: String,
@@ -11,6 +13,7 @@ pub struct Website {
     domain: Option<String>,
     /// The team it belongs to, else the user.
     team: Option<TeamId>,
+    pub visitors: Visitors,
     pub figures: Figures,
     pub previous_figures: Figures,
     pub traffic: Vec<DayCount>,
@@ -24,6 +27,7 @@ impl Website {
             name: name.to_owned(),
             domain: domain.map(str::to_owned),
             team,
+            visitors: Visitors::default(),
             figures: Figures::default(),
             previous_figures: Figures::default(),
             traffic: Vec::new(),

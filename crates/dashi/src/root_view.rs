@@ -33,9 +33,8 @@ enum Screen {
 }
 
 struct OpenWebsite {
+    id: String,
     page: Entity<WebsitePage>,
-    /// What held the keyboard focus on Home.
-    return_focus: Option<FocusHandle>,
 }
 
 pub struct RootView {
@@ -69,7 +68,10 @@ impl RootView {
     }
 
     fn show_home(&mut self, connected: &Connected, window: &mut Window, cx: &mut Context<Self>) {
-        let home = cx.new(|cx| Home::new(&connected.client, connected.websites.clone(), cx));
+        let home = cx.new(|cx| {
+            let client = connected.client.clone();
+            Home::new(client, connected.websites.clone(), window, cx)
+        });
         let events = cx.subscribe_in(&home, window, |root, _, event, window, cx| match event {
             HomeEvent::OpenWebsite(website) => root.open_website(website, window, cx),
         });
@@ -94,22 +96,21 @@ impl RootView {
         };
         let client = client.clone();
         *open = Some(OpenWebsite {
+            id: website.id.clone(),
             page: cx.new(|cx| WebsitePage::new(client, website.clone(), cx)),
-            return_focus: window.focused(cx),
         });
         self.focus_handle.focus(window, cx);
         cx.notify();
     }
 
     fn go_back(&mut self, _: &GoBack, window: &mut Window, cx: &mut Context<Self>) {
-        let Screen::Home { website, .. } = &mut self.screen else {
+        let Screen::Home { home, website, .. } = &mut self.screen else {
             return;
         };
         let Some(closed) = website.take() else {
             return;
         };
-        let focus_handle = closed.return_focus.as_ref().unwrap_or(&self.focus_handle);
-        focus_handle.focus(window, cx);
+        home.update(cx, |home, cx| home.return_to(&closed.id, window, cx));
         cx.notify();
     }
 

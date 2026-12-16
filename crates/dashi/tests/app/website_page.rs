@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::{TestAppContext, px};
 
-use crate::support::{Dashi, Figures, Stranger};
+use crate::support::{Dashi, Figures, Stranger, Umami};
 
 /// What a real Umami counted on a Website over 7 days, and over the 7 before.
 const FIGURES: Figures = Figures {
@@ -54,6 +54,90 @@ fn a_website_opens_and_closes_from_the_keyboard(cx: &mut TestAppContext) {
 
         dashi.press(back);
         assert!(dashi.shows("Blog"), "{back} goes back");
+    }
+}
+
+#[gpui_kit::test]
+fn a_card_opens_its_website_whatever_became_of_its_figures(cx: &mut TestAppContext) {
+    type Prepare = fn(&Umami);
+    let cases: [(&str, &str, Prepare); 3] = [
+        ("12", "12 visitors in the last 7 days", |_| {}),
+        ("Shop", "Loading the figures", |umami| {
+            umami.slow_down_charts(Duration::from_secs(20));
+        }),
+        ("Figures unavailable", "Figures unavailable", |umami| {
+            umami.break_charts(500);
+        }),
+    ];
+    for (awaited, figures, prepare) in cases {
+        for open in ["click", "enter", "space"] {
+            let mut dashi = Dashi::open(cx);
+            dashi.umami.add_website("Shop", "shop.example");
+            dashi.umami.set_visitors("Shop", 12, &[12]);
+            dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
+            prepare(&dashi.umami);
+            dashi.connect();
+            dashi.wait_for_text(awaited);
+            assert_eq!(dashi.find("Shop").description(), Some(figures));
+
+            if open == "click" {
+                dashi.click("Shop");
+            } else {
+                dashi.press("tab");
+                dashi.press(open);
+            }
+
+            dashi.wait_for_text("3,985");
+            assert!(dashi.shows("shop.example"), "{open}, {figures}");
+
+            dashi.press("escape");
+            let card = dashi.find("Shop");
+            assert_eq!(card.focused(), Some(true), "{open}, {figures}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn figures_that_come_while_a_website_is_open_are_on_its_card_after(cx: &mut TestAppContext) {
+    let mut dashi = Dashi::open(cx);
+    dashi.umami.add_website("Shop", "shop.example");
+    dashi.umami.set_visitors("Shop", 12, &[12]);
+    dashi.umami.slow_down_charts(Duration::from_millis(200));
+    dashi.connect();
+    dashi.wait_for_text("Shop");
+    dashi.click("Shop");
+    dashi.wait_for_text("Compared with the previous 7 days");
+
+    dashi.press("escape");
+
+    dashi.wait_for_text("12");
+}
+
+#[gpui_kit::test]
+fn going_back_finds_the_card_again_in_a_window_resized_meanwhile(cx: &mut TestAppContext) {
+    for back in ["escape", "button"] {
+        let mut dashi = Dashi::open(cx);
+        for number in 10..=60 {
+            dashi.umami.add_website(&format!("Website {number}"), None);
+        }
+        dashi.connect();
+        dashi.wait_for_text("Website 10");
+        for _ in 10..=40 {
+            dashi.press("tab");
+        }
+        dashi.press("enter");
+        assert!(!dashi.shows("Website 41"), "the page is open");
+        dashi.resize(400., 480.);
+
+        if back == "escape" {
+            dashi.press("escape");
+        } else {
+            dashi.click("Websites");
+        }
+
+        assert!(dashi.shows("Website 40"), "{back}");
+        let card = dashi.find("Website 40");
+        assert_eq!(card.focused(), Some(true), "{back}");
     }
 }
 

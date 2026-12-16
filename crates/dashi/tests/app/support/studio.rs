@@ -11,8 +11,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, Modifiers, MouseMoveEvent, Window,
-    platform, point, px, size,
+    AnyWindowHandle, App, HeadlessAppContext, InputEvent as _, MouseMoveEvent, Window, platform,
+    point, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -71,18 +71,22 @@ impl Studio {
         self.act(|window, cx| window.press(key, cx));
     }
 
+    /// Puts the pointer over the control labelled `label`.
+    pub fn hover(&mut self, label: &str) {
+        self.hover_at(label, 0.5, 0.5);
+    }
+
     /// Moves the pointer over the control labelled `label`, at `across` and `down`, shares of its
     /// width and height.
     pub fn hover_at(&mut self, label: &str, across: f32, down: f32) {
         self.act(|window, cx| {
             let bounds = window.find_by_label(label).bounds();
             let offset = point(bounds.size.width * across, bounds.size.height * down);
-            let event = MouseMoveEvent {
+            let moved = MouseMoveEvent {
                 position: bounds.origin + offset,
-                modifiers: Modifiers::default(),
-                pressed_button: None,
+                ..MouseMoveEvent::default()
             };
-            window.dispatch_event(event.to_platform_input(), cx);
+            window.dispatch_event(moved.to_platform_input(), cx);
         });
     }
 

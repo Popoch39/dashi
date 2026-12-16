@@ -2,6 +2,7 @@
 //! tests say what it holds and how it fares, not what it answers.
 
 mod answers;
+mod charts;
 mod key_figures;
 mod stranger;
 mod teams;
@@ -9,7 +10,7 @@ mod traffic;
 mod websites;
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
@@ -17,6 +18,7 @@ use std::{
 use tokio::runtime::{Builder, Runtime};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
+use charts::Visitors;
 pub use key_figures::Figures;
 pub use stranger::Stranger;
 pub use teams::Role;
@@ -53,9 +55,18 @@ struct State {
     /// The most rows it puts in a page, whatever is asked.
     page_limit: Option<usize>,
     delay: Duration,
-    /// What the path of a slower route holds, and how much slower it is.
+    /// What the path of a slower route holds, and how long it takes.
     slow_route: Option<(&'static str, Duration)>,
+    /// The names of the Websites whose curves it leaves out.
+    without_figures: HashSet<String>,
     trouble: Option<Trouble>,
+}
+
+impl State {
+    fn website_mut(&mut self, name: &str) -> &mut Website {
+        let website = self.websites.iter_mut().find(|known| known.name() == name);
+        website.expect("the Website was added")
+    }
 }
 
 /// What can go wrong.
@@ -122,9 +133,14 @@ impl Umami {
         self.state().delay = delay;
     }
 
-    /// Makes the answers of the routes whose path holds `part` take `delay` more.
+    /// Makes the routes whose path holds `part` take `delay`, and nothing else.
     pub fn slow_down_route(&self, part: &'static str, delay: Duration) {
         self.state().slow_route = Some((part, delay));
+    }
+
+    /// Makes the figures of the cards take `delay`, and nothing else.
+    pub fn slow_down_charts(&self, delay: Duration) {
+        self.slow_down_route("/charts", delay);
     }
 
     /// Makes every route answer `status`.
@@ -140,6 +156,16 @@ impl Umami {
     /// Makes the routes whose path holds `part` answer `status`.
     pub fn break_route(&self, part: &'static str, status: u16) {
         self.state().trouble = Some(Trouble::RouteDown { part, status });
+    }
+
+    /// Makes the route of the figures of the cards answer `status`.
+    pub fn break_charts(&self, status: u16) {
+        self.break_route("/charts", status);
+    }
+
+    /// Leaves the figures of the Websites named `name` out of the answers.
+    pub fn leave_out_figures(&self, name: &str) {
+        self.state().without_figures.insert(name.to_owned());
     }
 
     /// Makes every route redirect to the same one under `url`.
@@ -181,6 +207,12 @@ impl Umami {
         self.insert_website(name, Some(domain), Some(team.clone()));
     }
 
+    /// Gives the Website named `name` distinct `visitors` over the last 7 days, seen again and
+    /// again in `half_days`.
+    pub fn set_visitors(&self, name: &str, visitors: u64, half_days: &[u64]) {
+        self.state().website_mut(name).visitors = Visitors::new(visitors, half_days);
+    }
+
     fn insert_website(&self, name: &str, domain: Option<&str>, team: Option<TeamId>) {
         let mut state = self.state();
         let website = Website::new(state.websites.len(), name, domain, team);
@@ -191,8 +223,7 @@ impl Umami {
     /// before.
     pub fn set_figures(&self, name: &str, figures: Figures, previous: Figures) {
         let mut state = self.state();
-        let website = state.websites.iter_mut().find(|known| known.name() == name);
-        let website = website.expect("the Website was added");
+        let website = state.website_mut(name);
         website.figures = figures;
         website.previous_figures = previous;
     }
@@ -247,12 +278,10 @@ struct Routes(Arc<Mutex<State>>);
 impl Respond for Routes {
     fn respond(&self, request: &Request) -> ResponseTemplate {
         let state = lock(&self.0);
-        let mut delay = state.delay;
-        if let Some((part, more)) = state.slow_route
-            && request.url.path().contains(part)
-        {
-            delay += more;
-        }
+        let delay = match state.slow_route {
+            Some((part, slower)) if request.url.path().contains(part) => state.delay.max(slower),
+            _ => state.delay,
+        };
         route(&state, request).set_delay(delay)
     }
 }
@@ -280,6 +309,7 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
     let segments: Vec<_> = path.split('/').skip(1).collect();
     match segments.as_slice() {
         ["api", "websites"] => websites::list(state, request),
+        ["api", "websites", "charts"] => charts::list(state, request),
         ["api", "websites", website, "stats"] => key_figures::of_website(state, website, request),
         ["api", "websites", website, "pageviews"] => traffic::of_website(state, website, request),
         ["api", "me", "teams"] => teams::list(state, request),

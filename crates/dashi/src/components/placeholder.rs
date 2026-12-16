@@ -9,10 +9,16 @@ const RADIUS: f32 = 6.;
 
 /// A block of `width` by `height` logical pixels.
 pub fn placeholder(width: f32, height: f32, cx: &App) -> Div {
+    block(height, cx).flex_none().w(px(width)).max_w_full()
+}
+
+/// A block `height` logical pixels tall, in the width its row leaves.
+pub fn wide_placeholder(height: f32, cx: &App) -> Div {
+    block(height, cx).flex_1().min_w_0()
+}
+
+fn block(height: f32, cx: &App) -> Div {
     div()
-        .flex_none()
-        .w(px(width))
-        .max_w_full()
         .h(px(height))
         .rounded(px(RADIUS))
         .bg(rgb(Palette::of(cx).skeleton))

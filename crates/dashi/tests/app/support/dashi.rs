@@ -7,7 +7,8 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, Modifiers, Role, TestAppContext, VisualTestContext, point, px, size,
+    AnyWindowHandle, Modifiers, Pixels, Role, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
     test::{ElementSnapshot, TestQueryExt as _, TestWindowExt},
 };
 
@@ -29,7 +30,8 @@ impl Dashi {
         Self::open_on(Machine::new(), cx)
     }
 
-    /// The same at `time`, a date with its time zone.
+    /// The same at `time`, a date with its time zone, such as
+    /// `2026-12-16T16:17:00+01:00[Europe/Paris]`.
     pub fn open_at(time: &str, cx: &mut TestAppContext) -> Self {
         Self::open_on(Machine::starting_at(time), cx)
     }
@@ -104,6 +106,23 @@ impl Dashi {
     /// Gives the window a size, in logical pixels.
     pub fn resize(&mut self, width: f32, height: f32) {
         self.cx.simulate_resize(size(px(width), px(height)));
+        self.cx.run_until_parked();
+    }
+
+    /// Moves the test clock, timers and time of day together.
+    pub fn advance(&mut self, duration: Duration) {
+        self.cx.executor().advance_clock(duration);
+        self.cx.run_until_parked();
+    }
+
+    /// Turns the wheel down over the middle of the window, by `distance`.
+    pub fn scroll_down(&mut self, distance: Pixels) {
+        let window = self.cx.update(|window, _| window.viewport_size());
+        self.cx.simulate_event(ScrollEvent {
+            position: point(window.width / 2., window.height / 2.),
+            delta: ScrollDelta::Pixels(point(px(0.), -distance)),
+            ..ScrollEvent::default()
+        });
         self.cx.run_until_parked();
     }
 

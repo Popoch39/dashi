@@ -16,6 +16,12 @@ pub const PAGE_PADDING: f32 = 20.;
 
 /// How dark the shadow under a resting surface is.
 const RESTING_SHADOW_OPACITY: f32 = 0.05;
+/// How dark the shadow under a lifted surface is.
+const LIFTED_SHADOW_OPACITY: f32 = 0.3;
+
+/// The focus ring: this wide, this far outside its element.
+pub const RING_WIDTH: f32 = 2.;
+pub const RING_GAP: f32 = 2.;
 
 /// How dark the two shadows under a floating surface are: the wide one, then the close one.
 const FLOATING_SHADOW_OPACITIES: [f32; 2] = [0.18, 0.1];
@@ -26,6 +32,7 @@ pub fn resting_shadow(cx: &App) -> Vec<BoxShadow> {
     let ink: Hsla = rgb(Palette::of(cx).primary).into();
     vec![BoxShadow::new(px(0.), px(1.), ink.opacity(RESTING_SHADOW_OPACITY)).blur_radius(px(1.))]
 }
+
 /// The shadow of what floats above the page, such as a tooltip.
 pub fn floating_shadow(cx: &App) -> Vec<BoxShadow> {
     let ink: Hsla = rgb(Palette::of(cx).primary).into();
@@ -33,5 +40,33 @@ pub fn floating_shadow(cx: &App) -> Vec<BoxShadow> {
     vec![
         BoxShadow::new(px(0.), px(18.), wide).blur_radius(px(20.)),
         BoxShadow::new(px(0.), px(2.), close).blur_radius(px(3.)),
+    ]
+}
+
+/// The shadow of a surface `lift` of the way up, from 0 at rest to 1.
+pub fn lifting_shadow(lift: f32, cx: &App) -> Vec<BoxShadow> {
+    let ink: Hsla = rgb(Palette::of(cx).primary).into();
+    let mut shadows = resting_shadow(cx);
+    if lift > 0. {
+        let lifted = ink.opacity(LIFTED_SHADOW_OPACITY * lift);
+        shadows.push(
+            BoxShadow::new(px(0.), px(14.), lifted)
+                .blur_radius(px(14.))
+                .spread_radius(px(-16.)),
+        );
+    }
+    shadows
+}
+
+/// The ring around an opaque element that holds the keyboard focus on the ground of the window:
+/// the gap between the two is filled with that ground.
+pub fn focus_ring(cx: &App) -> [BoxShadow; 2] {
+    let palette = Palette::of(cx);
+    let around = |color: u32, spread: f32| {
+        BoxShadow::new(px(0.), px(0.), rgb(color).into()).spread_radius(px(spread))
+    };
+    [
+        around(palette.focus_ring, RING_GAP + RING_WIDTH),
+        around(palette.window, RING_GAP),
     ]
 }

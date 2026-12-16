@@ -77,8 +77,13 @@ impl Point {
 
     /// The whole in words, for who does not see the chart.
     pub fn description(&self) -> SharedString {
-        let [visitors, views] = Series::ALL
-            .map(|series| format!("{} {}", series.label(), format::grouped(series.value(self))));
+        let [visitors, views] = Series::ALL.map(|series| {
+            format!(
+                "{} {}",
+                series.label(),
+                format::full_number(series.value(self))
+            )
+        });
         format!("{}: {visitors}, {views}", self.title).into()
     }
 }
