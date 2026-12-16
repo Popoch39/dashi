@@ -98,7 +98,12 @@ impl Dashi {
 
     /// Makes the window tall enough to show a long list whole.
     pub fn make_room(&mut self) {
-        self.cx.simulate_resize(size(px(1200.), px(10_000.)));
+        self.resize(1200., 10_000.);
+    }
+
+    /// Gives the window a size, in logical pixels.
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.cx.simulate_resize(size(px(width), px(height)));
         self.cx.run_until_parked();
     }
 

@@ -44,7 +44,7 @@ const CAPTION_HEIGHT: f32 = 17.;
 
 enum State {
     Loading,
-    Loaded([Figure; COUNT as usize]),
+    Loaded(Box<[Figure; COUNT as usize]>),
     Failed(Failure),
 }
 
@@ -95,7 +95,7 @@ impl KeyFiguresPanel {
 
     fn receive(&mut self, answer: Result<ComparedKeyFigures, Error>, cx: &mut Context<Self>) {
         self.state = match answer {
-            Ok(figures) => State::Loaded(Figure::all(&figures)),
+            Ok(figures) => State::Loaded(Box::new(Figure::all(&figures))),
             Err(error) => State::Failed(Failure::new("Couldn’t load the key figures", &error)),
         };
         cx.notify();
@@ -127,7 +127,7 @@ impl Render for KeyFiguresPanel {
             .shadow(resting_shadow(cx))
             .child(match &self.state {
                 State::Loading => loading(columns, cx),
-                State::Loaded(figures) => loaded(figures, columns, cx),
+                State::Loaded(figures) => loaded(figures.as_slice(), columns, cx),
                 State::Failed(failure) => Self::failed(failure, cx),
             })
     }

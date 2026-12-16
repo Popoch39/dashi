@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px};
 
 use crate::support::{Dashi, Figures};
 
@@ -217,6 +217,32 @@ fn visit_durations_are_written_in_the_units_that_suit_them(cx: &mut TestAppConte
 }
 
 #[gpui_kit::test]
+fn the_key_figures_fit_in_a_window_of_any_width(cx: &mut TestAppContext) {
+    let mut dashi = home_with_two_websites(cx);
+    dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
+    dashi.click("Shop");
+    dashi.wait_for_text("3,985");
+
+    for (width, rows) in [(1200., 1), (640., 2), (400., 3)] {
+        dashi.resize(width, 800.);
+
+        let bounds: Vec<_> = [
+            "Visitors 3,985, up 8%",
+            "Visits 5,719, up 11%",
+            "Views 12.7K, up 13%",
+            "Bounce rate 37%, down 2 points",
+            "Visit duration 55s, up 2%",
+        ]
+        .map(|figure| dashi.find(figure).bounds())
+        .into();
+        assert!(bounds.iter().all(|bounds| bounds.right() < px(width)));
+        let mut tops: Vec<_> = bounds.iter().map(|bounds| bounds.top()).collect();
+        tops.dedup();
+        assert_eq!(tops.len(), rows, "at {width} px");
+    }
+}
+
+#[gpui_kit::test]
 fn the_key_figures_show_that_they_load(cx: &mut TestAppContext) {
     let mut dashi = home_with_two_websites(cx);
     dashi.umami.set_figures("Shop", FIGURES, PREVIOUS_FIGURES);
@@ -298,6 +324,13 @@ fn the_period_is_7_local_days_until_now(cx: &mut TestAppContext) {
             "1772600400000", // 2026-03-04 00:00 -05:00
             "1773115200000", // 2026-03-10 00:00 -04:00
             "America/New_York",
+        ),
+        // A time zone without a name cannot be told to Umami: everything is in UTC.
+        (
+            "2026-12-16T16:17:00+01:00[+01:00]",
+            "1796860800000", // 2026-12-10 00:00 +00:00
+            "1797434220000",
+            "UTC",
         ),
     ] {
         let mut dashi = Dashi::open_at(now, cx);
