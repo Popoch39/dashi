@@ -1,15 +1,15 @@
 //! How the Connection form looks.
 
 use gpui_kit::{
-    App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    AnyElement, App, Context, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
     component::{h_flex, input::InputContentType, label::Label, v_flex},
     div, px, rgb,
 };
 
-use super::ConnectionForm;
+use super::{ConnectionForm, Field};
 use crate::{
-    components::{Button, ErrorMessage, TextField},
+    components::{Button, ErrorMessage, Note, TextField, reveal},
     theme::{
         metrics::{PAGE_PADDING, RADIUS_CONTROL, RADIUS_PANEL, resting_shadow},
         palette::Palette,
@@ -25,10 +25,8 @@ const MARK_TEXT_SIZE: f32 = 17.;
 const APP_NAME_SIZE: f32 = 15.;
 const TITLE_SIZE: f32 = 24.;
 
-const FAILURE: &str = "Dashi couldn’t connect. Check the URL and the API key, then try again.";
-
 impl Render for ConnectionForm {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Centred where there is room, scrolled where there is not.
         v_flex()
             .id("connection")
@@ -36,12 +34,12 @@ impl Render for ConnectionForm {
             .overflow_y_scroll()
             .items_center()
             .p(px(PAGE_PADDING))
-            .child(self.panel(cx))
+            .child(self.panel(window, cx))
     }
 }
 
 impl ConnectionForm {
-    fn panel(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn panel(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let palette = Palette::of(cx);
         v_flex()
             .my_auto()
@@ -59,17 +57,27 @@ impl ConnectionForm {
             .child(title(cx))
             .child(self.server_url_field())
             .child(self.api_key_field())
-            .children(self.failed.then(|| ErrorMessage::new(FAILURE)))
-            .child(self.connect_button(cx))
+            .child(
+                v_flex()
+                    .w_full()
+                    .children(self.failure_message(window, cx))
+                    .child(self.connect_button(cx)),
+            )
     }
 
     fn server_url_field(&self) -> TextField {
+        let warning = self
+            .is_exposed
+            .then(|| Note::Warning("Over http, your API key travels unencrypted.".into()));
+        let empty = self.empty_note(Field::ServerUrl, "Enter your server’s URL.");
         TextField::new(
             "server-url",
             "Server URL",
             InputContentType::Url,
             &self.server_url,
         )
+        .invalid(self.is_at_fault(Field::ServerUrl))
+        .note(empty.or(warning))
         .readonly(self.is_checking())
     }
 
@@ -80,8 +88,25 @@ impl ConnectionForm {
             InputContentType::Password,
             &self.api_key,
         )
+        .invalid(self.is_at_fault(Field::ApiKey))
+        .note(self.empty_note(Field::ApiKey, "Enter your API key."))
         .hint("Create one in Umami under Settings › API keys.")
         .readonly(self.is_checking())
+    }
+
+    /// Asks for `field` when it was left empty.
+    fn empty_note(&self, field: Field, message: &'static str) -> Option<Note> {
+        self.empty_fields
+            .contains(&field)
+            .then(|| Note::Error(message.into()))
+    }
+
+    fn failure_message(&self, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
+        let message = self.failure.as_ref().map(|failure| failure.message.clone());
+        let draw = |message: SharedString, _: &mut App| {
+            div().pb(px(PANEL_GAP)).child(ErrorMessage::new(message))
+        };
+        reveal("failure", message, draw, window, cx)
     }
 
     fn connect_button(&self, cx: &mut Context<Self>) -> Button {

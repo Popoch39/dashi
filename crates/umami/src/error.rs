@@ -14,8 +14,16 @@ pub enum Error {
     /// for the address the user gave.
     #[error("the server redirects to {}", location.as_deref().unwrap_or("an unknown address"))]
     Redirected {
-        /// Where to, when the Server says so.
+        /// Where to, when the Server says so, without the path of the request: what to give as
+        /// the URL of the Server, if it is the one meant.
         location: Option<String>,
+    },
+    /// Something answers with a failure that Umami never gives. Umami itself says what is wrong
+    /// in JSON.
+    #[error("the answer, of status {status}, is not one of Umami")]
+    NotUmami {
+        /// The HTTP status.
+        status: u16,
     },
     /// The Server answered with another failing status.
     #[error("the server answered with status {status}")]

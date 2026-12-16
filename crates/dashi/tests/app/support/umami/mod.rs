@@ -2,6 +2,7 @@
 //! tests say what it holds and how it fares, not what it answers.
 
 mod answers;
+mod stranger;
 mod teams;
 mod websites;
 
@@ -13,6 +14,7 @@ use std::{
 use tokio::runtime::{Builder, Runtime};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate, matchers};
 
+pub use stranger::Stranger;
 pub use teams::Role;
 use teams::{Team, TeamId};
 use websites::Website;
@@ -27,6 +29,8 @@ pub struct Umami {
 /// The versions whose answers differ.
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Version {
+    /// Too old: it has no API keys, so it refuses any.
+    V2_19_0,
     /// The oldest supported one.
     V3_4_0,
     #[default]
@@ -55,6 +59,8 @@ enum Trouble {
     TeamsDown(u16),
     /// Every route redirects to another address.
     Moved(String),
+    /// Something else answers at its address.
+    Replaced(Stranger),
 }
 
 impl Umami {
@@ -120,6 +126,11 @@ impl Umami {
     /// Makes every route redirect to the same one under `url`.
     pub fn redirect_to(&self, url: String) {
         self.state().trouble = Some(Trouble::Moved(url));
+    }
+
+    /// Puts something that is not Umami at its address.
+    pub fn replace_with(&self, stranger: Stranger) {
+        self.state().trouble = Some(Trouble::Replaced(stranger));
     }
 
     /// Ends the trouble it was in.
@@ -194,10 +205,11 @@ fn route(state: &State, request: &Request) -> ResponseTemplate {
             return ResponseTemplate::new(308)
                 .insert_header("location", format!("{url}{path}").as_str());
         }
+        Some(Trouble::Replaced(stranger)) => return stranger.answer(),
         _ => {}
     }
-    if !answers::is_authorized(request) {
-        return answers::unauthorized();
+    if !answers::is_authorized(state.version, request) {
+        return answers::unauthorized(state.version);
     }
     let segments: Vec<_> = path.split('/').skip(1).collect();
     match segments.as_slice() {

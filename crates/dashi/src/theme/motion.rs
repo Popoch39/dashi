@@ -44,6 +44,11 @@ where
     transition(id, target, policy, window, cx)
 }
 
+/// How something that comes and goes does so.
+pub fn entrance() -> Transition {
+    Transition::new(ENTRANCE).easing(EASE)
+}
+
 /// Fades `element` in while it rises the last few pixels to its place, when it first appears.
 /// Give each state its own `id`: a new one plays again, the same one stays put. The offset is
 /// relative, so nothing around moves.

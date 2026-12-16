@@ -11,7 +11,7 @@ use std::{
 
 use dashi::app;
 use gpui_kit::{
-    AnyWindowHandle, App, HeadlessAppContext, Window, platform,
+    AnyWindowHandle, App, HeadlessAppContext, Window, platform, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
 
@@ -52,6 +52,13 @@ impl Studio {
             umami: Umami::start(),
             _machine: machine,
         }
+    }
+
+    pub fn resize(&mut self, width: f32, height: f32) {
+        self.act(|window, cx| {
+            window.resize(size(px(width), px(height)));
+            window.bounds_changed(cx);
+        });
     }
 
     /// Types where the keyboard focus is.
